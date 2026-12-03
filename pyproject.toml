@@ -1,0 +1,38 @@
+[project]
+name = "evidence-lens"
+version = "0.1.0"
+description = "Advanced RAG system for evidence-grounded document intelligence"
+readme = "README.md"
+authors = [
+    { name = "Oleksandr Beschasnyi", email = "alexander.beschasnyy2508@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "docling>=2.156.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+]
+
+[project.scripts]
+evidence-lens = "evidence_lens:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

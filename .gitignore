@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Development tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Application data
+data/
+qdrant_storage/
+
+# OS
+.DS_Store
