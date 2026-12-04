@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     max_total_file_size_mb: int = Field(default=100, ge=1)
     cache_expire_days: int = Field(default=7, ge=1)
     retrieval_top_k: int = Field(default=5, ge=1)
+    embedding_tokenizer: str = "Qwen/Qwen3-Embedding-4B"
+    chunk_max_tokens: int = Field(default=512, ge=1)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
