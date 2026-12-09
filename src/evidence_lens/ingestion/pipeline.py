@@ -1,4 +1,5 @@
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 from evidence_lens.ingestion.cache import (
     DocumentCache,
@@ -7,7 +8,7 @@ from evidence_lens.ingestion.cache import (
 )
 from evidence_lens.ingestion.chunker import DocumentChunker
 from evidence_lens.ingestion.parser import DocumentParser
-from evidence_lens.models import DocumentChunk
+from evidence_lens.models import ProcessedDocument
 
 
 class IngestionPipeline:
@@ -16,20 +17,25 @@ class IngestionPipeline:
         self._chunker = DocumentChunker()
         self._cache = DocumentCache()
 
-    def process(self, file_path: Path) -> list[DocumentChunk]:
+    def process(self, file_path: Path) -> ProcessedDocument:
         self._validate_file(file_path=file_path)
 
-        document_hash = calculate_document_hash(file_path=file_path)
-        key = generate_cache_key(document_hash=document_hash)
+        content_hash = calculate_document_hash(file_path=file_path)
+        document_id = uuid5(NAMESPACE_URL, content_hash)
+        source = file_path.name
+        key = generate_cache_key(document_hash=content_hash)
         cached_chunks = self._cache.get(key=key)
 
         if cached_chunks is not None:
-            return [chunk.model_copy(update={"source": file_path.name}) for chunk in cached_chunks]
+            chunks = [chunk.model_copy(update={"source": source}) for chunk in cached_chunks]
+        else:
+            parsed_document = self._parser.parse(file_path=file_path)
+            chunks = self._chunker.chunk(document=parsed_document, source=source)
+            self._cache.put(key=key, chunks=chunks)
 
-        parsed_document = self._parser.parse(file_path=file_path)
-        chunks = self._chunker.chunk(document=parsed_document, source=file_path.name)
-        self._cache.put(key=key, chunks=chunks)
-        return chunks
+        return ProcessedDocument(
+            document_id=document_id, content_hash=content_hash, source=source, chunks=chunks
+        )
 
     def close(self) -> None:
         self._cache.close()
