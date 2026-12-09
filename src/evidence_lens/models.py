@@ -14,7 +14,7 @@ class DocumentChunk(BaseModel):
     headings: list[str] = Field(description="Section hierarchy")
 
 
-class ProcessedDocument(BaseModel):
+class PreparedDocument(BaseModel):
     document_id: UUID = Field(description="Unique identifier of the document")
     content_hash: str = Field(
         min_length=64,

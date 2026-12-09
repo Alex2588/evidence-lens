@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from docling_core.types.doc import DoclingDocument
 
-from evidence_lens.ingestion.parser import DocumentParser
+from evidence_lens.ingestion.preparation.parser import DocumentParser
 
 pytestmark = pytest.mark.integration
 

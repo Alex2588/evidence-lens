@@ -3,16 +3,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from evidence_lens.ingestion.chunker import DocumentChunker
+from evidence_lens.ingestion.preparation.chunker import DocumentChunker
 from evidence_lens.models import DocumentChunk
 
 
 @pytest.fixture
 def chunker():
     with (
-        patch("evidence_lens.ingestion.chunker.AutoTokenizer"),
-        patch("evidence_lens.ingestion.chunker.HuggingFaceTokenizer"),
-        patch("evidence_lens.ingestion.chunker.HybridChunker") as chunker_class,
+        patch("evidence_lens.ingestion.preparation.chunker.AutoTokenizer"),
+        patch("evidence_lens.ingestion.preparation.chunker.HuggingFaceTokenizer"),
+        patch("evidence_lens.ingestion.preparation.chunker.HybridChunker") as chunker_class,
     ):
         yield DocumentChunker(), chunker_class.return_value
 

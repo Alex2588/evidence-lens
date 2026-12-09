@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from evidence_lens.config import Settings
-from evidence_lens.ingestion.cache import (
+from evidence_lens.ingestion.preparation.cache import (
     calculate_document_hash,
     generate_cache_key,
 )
@@ -18,7 +18,7 @@ def settings():
     )
 
     with patch(
-        "evidence_lens.ingestion.cache.get_settings",
+        "evidence_lens.ingestion.preparation.cache.get_settings",
         return_value=settings,
     ):
         yield settings
@@ -79,11 +79,11 @@ def test_cache_key_changes_with_chunk_size(settings):
     assert generate_cache_key("hash") != original_key
 
 
-def test_cache_key_changes_with_processing_version(settings):
+def test_cache_key_changes_with_preparation_version(settings):
     original_key = generate_cache_key("hash")
 
     with patch(
-        "evidence_lens.ingestion.cache._DOCUMENT_PROCESSING_VERSION",
+        "evidence_lens.ingestion.preparation.cache._DOCUMENT_PREPARATION_VERSION",
         new=999,
     ):
         assert generate_cache_key("hash") != original_key

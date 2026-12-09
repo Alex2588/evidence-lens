@@ -7,7 +7,7 @@ from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from evidence_lens.config import Settings
-from evidence_lens.models import DocumentChunk, ProcessedDocument
+from evidence_lens.models import DocumentChunk, PreparedDocument
 from evidence_lens.retrieval.vectorstore import QdrantVectorStore
 
 pytestmark = pytest.mark.integration
@@ -84,7 +84,7 @@ def test_initialize_creates_collection_with_expected_schema(store, qdrant_client
 
 @pytest.fixture
 def document():
-    return ProcessedDocument(
+    return PreparedDocument(
         document_id=UUID("12345678-1234-5678-1234-567812345678"),
         content_hash="a" * 64,
         source="sample.pdf",
@@ -236,7 +236,7 @@ def test_search_respects_limit(store, document):
 
 @pytest.fixture
 def another_document():
-    return ProcessedDocument(
+    return PreparedDocument(
         document_id=UUID("87654321-4321-8765-4321-876543218765"),
         content_hash="b" * 64,
         source="another.pdf",

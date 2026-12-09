@@ -3,12 +3,12 @@ from unittest.mock import patch
 
 import pytest
 
-from evidence_lens.ingestion.parser import DocumentParser
+from evidence_lens.ingestion.preparation.parser import DocumentParser
 
 
 @pytest.fixture
 def converter():
-    with patch("evidence_lens.ingestion.parser.DocumentConverter") as converter_class:
+    with patch("evidence_lens.ingestion.preparation.parser.DocumentConverter") as converter_class:
         yield converter_class.return_value
 
 

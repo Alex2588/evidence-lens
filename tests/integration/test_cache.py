@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from evidence_lens.config import Settings
-from evidence_lens.ingestion.cache import DocumentCache
+from evidence_lens.ingestion.preparation.cache import DocumentCache
 from evidence_lens.models import DocumentChunk
 
 pytestmark = pytest.mark.integration
@@ -14,7 +14,7 @@ def cache(tmp_path):
     settings = Settings(cache_dir=tmp_path)
 
     with patch(
-        "evidence_lens.ingestion.cache.get_settings",
+        "evidence_lens.ingestion.preparation.cache.get_settings",
         return_value=settings,
     ):
         instance = DocumentCache()
@@ -78,7 +78,7 @@ def test_cache_persists_across_instances(tmp_path, chunks):
     settings = Settings(cache_dir=tmp_path)
 
     with patch(
-        "evidence_lens.ingestion.cache.get_settings",
+        "evidence_lens.ingestion.preparation.cache.get_settings",
         return_value=settings,
     ):
         first = DocumentCache()
