@@ -7,7 +7,7 @@ from qdrant_client import models
 from qdrant_client.http.models import QueryResponse
 
 from evidence_lens.config import Settings
-from evidence_lens.models import DocumentChunk, ProcessedDocument, SearchResult
+from evidence_lens.models import DocumentChunk, PreparedDocument, SearchResult
 from evidence_lens.retrieval.vectorstore import QdrantVectorStore
 
 
@@ -131,7 +131,7 @@ def test_initialize_creates_payload_indexes(store, collection_exists):
 
 @pytest.fixture
 def document():
-    return ProcessedDocument(
+    return PreparedDocument(
         document_id=UUID("12345678-1234-5678-1234-567812345678"),
         content_hash="a" * 64,
         source="sample.pdf",

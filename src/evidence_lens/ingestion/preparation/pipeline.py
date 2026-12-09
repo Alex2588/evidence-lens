@@ -1,23 +1,23 @@
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-from evidence_lens.ingestion.cache import (
+from evidence_lens.ingestion.preparation.cache import (
     DocumentCache,
     calculate_document_hash,
     generate_cache_key,
 )
-from evidence_lens.ingestion.chunker import DocumentChunker
-from evidence_lens.ingestion.parser import DocumentParser
-from evidence_lens.models import ProcessedDocument
+from evidence_lens.ingestion.preparation.chunker import DocumentChunker
+from evidence_lens.ingestion.preparation.parser import DocumentParser
+from evidence_lens.models import PreparedDocument
 
 
-class IngestionPipeline:
+class DocumentPreparationPipeline:
     def __init__(self) -> None:
         self._parser = DocumentParser()
         self._chunker = DocumentChunker()
         self._cache = DocumentCache()
 
-    def process(self, file_path: Path) -> ProcessedDocument:
+    def prepare(self, file_path: Path) -> PreparedDocument:
         self._validate_file(file_path=file_path)
 
         content_hash = calculate_document_hash(file_path=file_path)
@@ -33,7 +33,7 @@ class IngestionPipeline:
             chunks = self._chunker.chunk(document=parsed_document, source=source)
             self._cache.put(key=key, chunks=chunks)
 
-        return ProcessedDocument(
+        return PreparedDocument(
             document_id=document_id, content_hash=content_hash, source=source, chunks=chunks
         )
 

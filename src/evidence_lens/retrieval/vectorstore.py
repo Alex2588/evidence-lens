@@ -3,7 +3,7 @@ from uuid import uuid5
 from qdrant_client import QdrantClient, models
 
 from evidence_lens.config import get_settings
-from evidence_lens.models import DocumentChunk, ProcessedDocument, SearchResult
+from evidence_lens.models import DocumentChunk, PreparedDocument, SearchResult
 
 
 class QdrantVectorStore:
@@ -27,7 +27,7 @@ class QdrantVectorStore:
 
         self._initialize_payload_indexes()
 
-    def upsert(self, document: ProcessedDocument, embeddings: list[list[float]]) -> None:
+    def upsert(self, document: PreparedDocument, embeddings: list[list[float]]) -> None:
         points = self._build_points(document=document, embeddings=embeddings)
 
         if not points:
@@ -100,7 +100,7 @@ class QdrantVectorStore:
             )
 
     def _build_points(
-        self, document: ProcessedDocument, embeddings: list[list[float]]
+        self, document: PreparedDocument, embeddings: list[list[float]]
     ) -> list[models.PointStruct]:
         if len(document.chunks) != len(embeddings):
             raise ValueError(f"Expected {len(document.chunks)} embeddings, got {len(embeddings)}")

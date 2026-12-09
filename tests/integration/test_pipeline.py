@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from evidence_lens.config import Settings
-from evidence_lens.ingestion.pipeline import IngestionPipeline
+from evidence_lens.ingestion.preparation.pipeline import DocumentPreparationPipeline
 
 pytestmark = pytest.mark.integration
 
@@ -14,10 +14,10 @@ def pipeline(tmp_path):
     settings = Settings(cache_dir=tmp_path / "cache")
 
     with patch(
-        "evidence_lens.ingestion.cache.get_settings",
+        "evidence_lens.ingestion.preparation.cache.get_settings",
         return_value=settings,
     ):
-        instance = IngestionPipeline()
+        instance = DocumentPreparationPipeline()
         yield instance
         instance.close()
 
@@ -27,8 +27,8 @@ def document_file():
     return Path(__file__).resolve().parents[1] / "fixtures" / "sample.pdf"
 
 
-def test_process_document(pipeline, document_file):
-    document = pipeline.process(document_file)
+def test_prepare_document(pipeline, document_file):
+    document = pipeline.prepare(document_file)
 
     assert document.source == document_file.name
     assert document.chunks
@@ -39,10 +39,10 @@ def test_process_document(pipeline, document_file):
 
 
 def test_process_reuses_cached_chunks(pipeline, document_file):
-    original = pipeline.process(document_file)
+    original = pipeline.prepare(document_file)
 
     with patch.object(pipeline._parser, "parse") as parser:
-        cached = pipeline.process(document_file)
+        cached = pipeline.prepare(document_file)
 
         assert cached == original
         parser.assert_not_called()
@@ -52,10 +52,10 @@ def test_process_handles_identical_documents(pipeline, document_file, tmp_path):
     copied_file = tmp_path / "renamed.pdf"
     copied_file.write_bytes(document_file.read_bytes())
 
-    original = pipeline.process(document_file)
+    original = pipeline.prepare(document_file)
 
     with patch.object(pipeline._parser, "parse") as parser:
-        copied = pipeline.process(copied_file)
+        copied = pipeline.prepare(copied_file)
 
         parser.assert_not_called()
 

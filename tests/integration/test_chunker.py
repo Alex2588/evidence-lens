@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from evidence_lens.ingestion.chunker import DocumentChunker
-from evidence_lens.ingestion.parser import DocumentParser
+from evidence_lens.ingestion.preparation.chunker import DocumentChunker
+from evidence_lens.ingestion.preparation.parser import DocumentParser
 from evidence_lens.models import DocumentChunk
 
 pytestmark = pytest.mark.integration

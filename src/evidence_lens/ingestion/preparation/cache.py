@@ -11,7 +11,7 @@ from evidence_lens.config import get_settings
 from evidence_lens.models import DocumentChunk
 
 logger = logging.getLogger(__name__)
-_DOCUMENT_PROCESSING_VERSION = 1
+_DOCUMENT_PREPARATION_VERSION = 1
 
 
 class DocumentCache:
@@ -53,7 +53,7 @@ def generate_cache_key(document_hash: str) -> str:
         "document_hash": document_hash,
         "tokenizer": settings.embedding_tokenizer,
         "max_tokens": settings.chunk_max_tokens,
-        "processing_version": _DOCUMENT_PROCESSING_VERSION,
+        "processing_version": _DOCUMENT_PREPARATION_VERSION,
     }
     serialized = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

@@ -3,20 +3,20 @@ from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
-from evidence_lens.ingestion.cache import calculate_document_hash
-from evidence_lens.ingestion.pipeline import IngestionPipeline
+from evidence_lens.ingestion.preparation.cache import calculate_document_hash
+from evidence_lens.ingestion.preparation.pipeline import DocumentPreparationPipeline
 from evidence_lens.models import DocumentChunk
 
 
 @pytest.fixture
 def pipeline():
     with (
-        patch("evidence_lens.ingestion.pipeline.DocumentParser") as parser_class,
-        patch("evidence_lens.ingestion.pipeline.DocumentChunker") as chunker_class,
-        patch("evidence_lens.ingestion.pipeline.DocumentCache") as cache_class,
+        patch("evidence_lens.ingestion.preparation.pipeline.DocumentParser") as parser_class,
+        patch("evidence_lens.ingestion.preparation.pipeline.DocumentChunker") as chunker_class,
+        patch("evidence_lens.ingestion.preparation.pipeline.DocumentCache") as cache_class,
     ):
         yield (
-            IngestionPipeline(),
+            DocumentPreparationPipeline(),
             parser_class.return_value,
             chunker_class.return_value,
             cache_class.return_value,
@@ -44,13 +44,13 @@ def chunks():
     ]
 
 
-def test_process_on_cache_miss(pipeline, document_file, chunks):
+def test_prepare_on_cache_miss(pipeline, document_file, chunks):
     service, parser, chunker, cache = pipeline
 
     cache.get.return_value = None
     chunker.chunk.return_value = chunks
 
-    result = service.process(document_file)
+    result = service.prepare(document_file)
 
     assert result.chunks == chunks
 
@@ -64,12 +64,12 @@ def test_process_on_cache_miss(pipeline, document_file, chunks):
     cache.put.assert_called_once_with(key=key, chunks=chunks)
 
 
-def test_process_on_cache_hit(pipeline, document_file, chunks):
+def test_prepare_on_cache_hit(pipeline, document_file, chunks):
     service, parser, chunker, cache = pipeline
 
     cache.get.return_value = chunks
 
-    result = service.process(document_file)
+    result = service.prepare(document_file)
 
     assert result.chunks == chunks
 
@@ -84,7 +84,7 @@ def test_process_updates_cached_source(pipeline, document_file, chunks):
     original = chunks[0].model_copy(update={"source": "original.pdf"})
     cache.get.return_value = [original]
 
-    result = service.process(document_file)
+    result = service.prepare(document_file)
 
     assert result.chunks[0].source == document_file.name
     assert original.source == "original.pdf"
@@ -95,18 +95,18 @@ def test_process_handles_cached_empty_list(pipeline, document_file):
 
     cache.get.return_value = []
 
-    assert service.process(document_file).chunks == []
+    assert service.prepare(document_file).chunks == []
 
     parser.parse.assert_not_called()
     chunker.chunk.assert_not_called()
     cache.put.assert_not_called()
 
 
-def test_process_rejects_missing_file(pipeline, tmp_path):
+def test_prepare_rejects_missing_file(pipeline, tmp_path):
     service, parser, chunker, cache = pipeline
 
     with pytest.raises(FileNotFoundError, match="Document not found"):
-        service.process(tmp_path / "missing.pdf")
+        service.prepare(tmp_path / "missing.pdf")
 
     cache.get.assert_not_called()
     parser.parse.assert_not_called()
@@ -117,7 +117,7 @@ def test_process_rejects_directory(pipeline, tmp_path):
     service, _, _, cache = pipeline
 
     with pytest.raises(ValueError, match="Not a regular file"):
-        service.process(tmp_path)
+        service.prepare(tmp_path)
 
     cache.get.assert_not_called()
 
@@ -129,7 +129,7 @@ def test_process_rejects_empty_file(pipeline, tmp_path):
     file_path.touch()
 
     with pytest.raises(ValueError, match="Document is empty"):
-        service.process(file_path)
+        service.prepare(file_path)
 
     cache.get.assert_not_called()
 
@@ -141,7 +141,7 @@ def test_process_propagates_parser_error(pipeline, document_file):
     parser.parse.side_effect = RuntimeError("Parsing failed")
 
     with pytest.raises(RuntimeError, match="Parsing failed"):
-        service.process(document_file)
+        service.prepare(document_file)
 
     chunker.chunk.assert_not_called()
     cache.put.assert_not_called()
@@ -154,7 +154,7 @@ def test_process_propagates_chunker_error(pipeline, document_file):
     chunker.chunk.side_effect = RuntimeError("Chunking failed")
 
     with pytest.raises(RuntimeError, match="Chunking failed"):
-        service.process(document_file)
+        service.prepare(document_file)
 
     cache.put.assert_not_called()
 
@@ -163,7 +163,7 @@ def test_process_preserves_document_metadata(pipeline, document_file, chunks):
     service, _, _, cache = pipeline
     cache.get.return_value = chunks
 
-    result = service.process(document_file)
+    result = service.prepare(document_file)
 
     assert result.source == document_file.name
     assert result.content_hash == calculate_document_hash(document_file)
@@ -177,8 +177,8 @@ def test_identical_documents_share_identity(pipeline, document_file, chunks, tmp
     copied_file = tmp_path / "copy.pdf"
     copied_file.write_bytes(document_file.read_bytes())
 
-    original = service.process(document_file)
-    copied = service.process(copied_file)
+    original = service.prepare(document_file)
+    copied = service.prepare(copied_file)
 
     assert original.document_id == copied.document_id
     assert original.content_hash == copied.content_hash
@@ -189,10 +189,10 @@ def test_modified_document_has_different_identity(pipeline, document_file, chunk
     service, _, _, cache = pipeline
     cache.get.return_value = chunks
 
-    original = service.process(document_file)
+    original = service.prepare(document_file)
 
     document_file.write_bytes(b"Updated document")
-    modified = service.process(document_file)
+    modified = service.prepare(document_file)
 
     assert original.document_id != modified.document_id
     assert original.content_hash != modified.content_hash
