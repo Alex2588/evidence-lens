@@ -1,7 +1,9 @@
 from unittest.mock import patch
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
+from evidence_lens.ingestion.cache import calculate_document_hash
 from evidence_lens.ingestion.pipeline import IngestionPipeline
 from evidence_lens.models import DocumentChunk
 
@@ -50,7 +52,7 @@ def test_process_on_cache_miss(pipeline, document_file, chunks):
 
     result = service.process(document_file)
 
-    assert result == chunks
+    assert result.chunks == chunks
 
     parser.parse.assert_called_once_with(file_path=document_file)
     chunker.chunk.assert_called_once_with(
@@ -69,7 +71,7 @@ def test_process_on_cache_hit(pipeline, document_file, chunks):
 
     result = service.process(document_file)
 
-    assert result == chunks
+    assert result.chunks == chunks
 
     parser.parse.assert_not_called()
     chunker.chunk.assert_not_called()
@@ -84,7 +86,7 @@ def test_process_updates_cached_source(pipeline, document_file, chunks):
 
     result = service.process(document_file)
 
-    assert result[0].source == document_file.name
+    assert result.chunks[0].source == document_file.name
     assert original.source == "original.pdf"
 
 
@@ -93,7 +95,7 @@ def test_process_handles_cached_empty_list(pipeline, document_file):
 
     cache.get.return_value = []
 
-    assert service.process(document_file) == []
+    assert service.process(document_file).chunks == []
 
     parser.parse.assert_not_called()
     chunker.chunk.assert_not_called()
@@ -155,6 +157,45 @@ def test_process_propagates_chunker_error(pipeline, document_file):
         service.process(document_file)
 
     cache.put.assert_not_called()
+
+
+def test_process_preserves_document_metadata(pipeline, document_file, chunks):
+    service, _, _, cache = pipeline
+    cache.get.return_value = chunks
+
+    result = service.process(document_file)
+
+    assert result.source == document_file.name
+    assert result.content_hash == calculate_document_hash(document_file)
+    assert result.document_id == uuid5(NAMESPACE_URL, result.content_hash)
+
+
+def test_identical_documents_share_identity(pipeline, document_file, chunks, tmp_path):
+    service, _, _, cache = pipeline
+    cache.get.return_value = chunks
+
+    copied_file = tmp_path / "copy.pdf"
+    copied_file.write_bytes(document_file.read_bytes())
+
+    original = service.process(document_file)
+    copied = service.process(copied_file)
+
+    assert original.document_id == copied.document_id
+    assert original.content_hash == copied.content_hash
+    assert original.source != copied.source
+
+
+def test_modified_document_has_different_identity(pipeline, document_file, chunks):
+    service, _, _, cache = pipeline
+    cache.get.return_value = chunks
+
+    original = service.process(document_file)
+
+    document_file.write_bytes(b"Updated document")
+    modified = service.process(document_file)
+
+    assert original.document_id != modified.document_id
+    assert original.content_hash != modified.content_hash
 
 
 def test_close_releases_cache(pipeline):

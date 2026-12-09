@@ -28,11 +28,14 @@ def document_file():
 
 
 def test_process_document(pipeline, document_file):
-    chunks = pipeline.process(document_file)
+    document = pipeline.process(document_file)
 
-    assert chunks
-    assert all(chunk.source == document_file.name for chunk in chunks)
-    assert any("Document Index, Recovery target = 60 minutes" in chunk.text for chunk in chunks)
+    assert document.source == document_file.name
+    assert document.chunks
+    assert all(chunk.source == document.source for chunk in document.chunks)
+    assert any(
+        "Document Index, Recovery target = 60 minutes" in chunk.text for chunk in document.chunks
+    )
 
 
 def test_process_reuses_cached_chunks(pipeline, document_file):
@@ -56,4 +59,10 @@ def test_process_handles_identical_documents(pipeline, document_file, tmp_path):
 
         parser.assert_not_called()
 
-    assert copied == [chunk.model_copy(update={"source": copied_file.name}) for chunk in original]
+    assert copied.document_id == original.document_id
+    assert copied.content_hash == original.content_hash
+    assert copied.source == copied_file.name
+
+    assert copied.chunks == [
+        chunk.model_copy(update={"source": copied_file.name}) for chunk in original.chunks
+    ]

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 
@@ -10,3 +12,26 @@ class DocumentChunk(BaseModel):
     chunk_index: int = Field(ge=0, description="Position within the document")
     page_numbers: list[int] = Field(description="Page provenance for citations")
     headings: list[str] = Field(description="Section hierarchy")
+
+
+class ProcessedDocument(BaseModel):
+    document_id: UUID = Field(description="Unique identifier of the document")
+    content_hash: str = Field(
+        min_length=64,
+        max_length=64,
+        description="SHA-256 hash of the original document content",
+    )
+    source: str = Field(
+        min_length=1,
+        description="Human-readable source document name",
+    )
+    chunks: list[DocumentChunk] = Field(
+        description="Ordered document chunks with content and provenance metadata"
+    )
+
+
+class SearchResult(BaseModel):
+    chunk_id: UUID = Field(description="Unique identifier of the retrieved chunk")
+    document_id: UUID = Field(description="Identifier of the parent document")
+    chunk: DocumentChunk = Field(description="Retrieved document chunk with provenance metadata")
+    score: float = Field(description="Relevance score assigned by the retrieval strategy")

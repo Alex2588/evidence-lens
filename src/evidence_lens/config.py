@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     embedding_tokenizer: str = "Qwen/Qwen3-Embedding-4B"
     chunk_max_tokens: int = Field(default=512, ge=1)
     embedding_batch_size: int = Field(default=32, ge=1)
+    embedding_dimensions: int = Field(default=2560, ge=1)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
