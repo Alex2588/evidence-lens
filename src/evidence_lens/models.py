@@ -35,3 +35,17 @@ class SearchResult(BaseModel):
     document_id: UUID = Field(description="Identifier of the parent document")
     chunk: DocumentChunk = Field(description="Retrieved document chunk with provenance metadata")
     score: float = Field(description="Relevance score assigned by the retrieval strategy")
+
+
+class DocumentIngestionResult(BaseModel):
+    document_id: UUID = Field(
+        description="Unique identifier of the document",
+    )
+    source: str = Field(
+        min_length=1,
+        description="Human-readable source document name",
+    )
+    chunk_count: int = Field(
+        ge=0,
+        description="Number of chunks successfully persisted",
+    )
