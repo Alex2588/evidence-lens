@@ -6,7 +6,9 @@ from evidence_lens.config import get_settings
 from evidence_lens.models import DocumentChunk, PreparedDocument, SearchResult
 
 
-class QdrantVectorStore:
+class QdrantStore:
+    _BM25_TEXT_FIELD = "contextualized_text"
+
     def __init__(self) -> None:
         settings = get_settings()
         self._client = QdrantClient(url=settings.qdrant_url)
@@ -39,7 +41,7 @@ class QdrantVectorStore:
             wait=True,
         )
 
-    def search(
+    def search_dense(
         self,
         query_embedding: list[float],
         limit: int,
@@ -48,7 +50,7 @@ class QdrantVectorStore:
     ) -> list[SearchResult]:
         if len(query_embedding) != self._embedding_dimensions:
             raise ValueError(
-                f"Search query has incompatible embedding dimensions: "
+                f"Dense search query has incompatible embedding dimensions: "
                 f"expected {self._embedding_dimensions}, got {len(query_embedding)}"
             )
 
@@ -67,7 +69,34 @@ class QdrantVectorStore:
 
         return [self._map_point(point) for point in query_results.points]
 
-    def _map_point(self, point: models.ScoredPoint) -> SearchResult:
+    def search_bm25(
+        self,
+        query: str,
+        limit: int,
+        query_filter: models.Filter | None = None,
+        score_threshold: float | None = None,
+    ) -> list[SearchResult]:
+        if not query.strip():
+            raise ValueError("Query cannot be empty")
+
+        if limit <= 0:
+            raise ValueError("Results limit must be at least 1")
+
+        query_results = self._client.query_points(
+            collection_name=self._collection_name,
+            query=models.TextQuery(text=query),
+            using=self._BM25_TEXT_FIELD,
+            limit=limit,
+            with_payload=True,
+            with_vectors=False,
+            query_filter=query_filter,
+            score_threshold=score_threshold,
+        )
+
+        return [self._map_point(point) for point in query_results.points]
+
+    @staticmethod
+    def _map_point(point: models.ScoredPoint) -> SearchResult:
         if point.payload is None:
             raise RuntimeError(f"Point '{point.id}' has no payload")
 
@@ -137,6 +166,20 @@ class QdrantVectorStore:
             collection_name=self._collection_name,
             field_name="source",
             field_schema=models.PayloadSchemaType.KEYWORD,
+            wait=True,
+        )
+
+        self._client.create_payload_index(
+            collection_name=self._collection_name,
+            field_name=self._BM25_TEXT_FIELD,
+            field_schema=models.TextIndexParams(
+                type=models.TextIndexType.TEXT,
+                tokenizer=models.TokenizerType.WORD,
+                lowercase=True,
+                scoring=models.TextScoringParams(
+                    type=models.TextScoringType.BM25,
+                ),
+            ),
             wait=True,
         )
 

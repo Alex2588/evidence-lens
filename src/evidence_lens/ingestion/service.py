@@ -3,7 +3,7 @@ from pathlib import Path
 from evidence_lens.ingestion.preparation.pipeline import DocumentPreparationPipeline
 from evidence_lens.models import DocumentIngestionResult
 from evidence_lens.retrieval.embeddings import EmbeddingService
-from evidence_lens.retrieval.vectorstore import QdrantVectorStore
+from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 
 class DocumentIngestionService:
@@ -11,11 +11,11 @@ class DocumentIngestionService:
         self,
         preparation_pipeline: DocumentPreparationPipeline,
         embedding_service: EmbeddingService,
-        vector_store: QdrantVectorStore,
+        qdrant_store: QdrantStore,
     ) -> None:
         self._preparation_pipeline = preparation_pipeline
         self._embedding_service = embedding_service
-        self._vector_store = vector_store
+        self._qdrant_store = qdrant_store
 
     def ingest(self, file_path: Path) -> DocumentIngestionResult:
         prepared_document = self._preparation_pipeline.prepare(file_path=file_path)
@@ -24,7 +24,7 @@ class DocumentIngestionService:
             embeddings = self._embedding_service.embed_documents(
                 [chunk.contextualized_text for chunk in prepared_document.chunks]
             )
-            self._vector_store.upsert(document=prepared_document, embeddings=embeddings)
+            self._qdrant_store.upsert(document=prepared_document, embeddings=embeddings)
 
         return DocumentIngestionResult(
             document_id=prepared_document.document_id,
