@@ -44,7 +44,6 @@ jobs:
       - name: Check formatting
         run: uv run --no-sync ruff format --check .
 
-
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-latest
@@ -93,7 +92,7 @@ jobs:
         run: uv sync --locked --dev
 
       - name: Cache model artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cache/huggingface/hub
