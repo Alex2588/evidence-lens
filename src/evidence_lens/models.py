@@ -49,3 +49,17 @@ class DocumentIngestionResult(BaseModel):
         ge=0,
         description="Number of chunks successfully persisted",
     )
+
+
+class RetrievalOptions(BaseModel):
+    limit: int = Field(
+        ge=1,
+        description="Maximum number of retrieved chunks",
+    )
+    document_ids: list[UUID] | None = Field(
+        default=None,
+        description=(
+            "Restrict retrieval to the specified documents. "
+            "None searches all documents; an empty list matches no documents."
+        ),
+    )
