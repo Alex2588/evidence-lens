@@ -7,7 +7,7 @@ from qdrant_client import models
 from evidence_lens.models import DocumentChunk, RetrievalOptions, SearchResult
 from evidence_lens.retrieval.dense import DenseRetriever
 from evidence_lens.retrieval.embeddings import EmbeddingService
-from evidence_lens.retrieval.vectorstore import QdrantVectorStore
+from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 
 @pytest.fixture
@@ -17,18 +17,18 @@ def retriever():
         instance=True,
         spec_set=True,
     )
-    vector_store = create_autospec(
-        QdrantVectorStore,
+    qdrant_store = create_autospec(
+        QdrantStore,
         instance=True,
         spec_set=True,
     )
 
     instance = DenseRetriever(
         embedding_service=embedding_service,
-        vector_store=vector_store,
+        qdrant_store=qdrant_store,
     )
 
-    return instance, embedding_service, vector_store
+    return instance, embedding_service, qdrant_store
 
 
 @pytest.fixture
@@ -49,14 +49,14 @@ def search_result():
 
 
 def test_retrieve_returns_search_results(retriever, search_result):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     query = "How should incidents be recorded?"
     query_embedding = [1.0, 0.0, 0.0]
     options = RetrievalOptions(limit=5)
 
     embedding_service.embed_query.return_value = query_embedding
-    vector_store.search.return_value = [search_result]
+    qdrant_store.search_dense.return_value = [search_result]
 
     results = instance.retrieve(query, options)
 
@@ -64,7 +64,7 @@ def test_retrieve_returns_search_results(retriever, search_result):
 
     embedding_service.embed_query.assert_called_once_with(query=query)
 
-    vector_store.search.assert_called_once_with(
+    qdrant_store.search_dense.assert_called_once_with(
         query_embedding=query_embedding,
         limit=5,
         query_filter=None,
@@ -82,11 +82,11 @@ def test_retrieve_returns_search_results(retriever, search_result):
     ],
 )
 def test_retrieve_builds_document_filter(retriever, document_ids):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     query_embedding = [1.0, 0.0, 0.0]
     embedding_service.embed_query.return_value = query_embedding
-    vector_store.search.return_value = []
+    qdrant_store.search_dense.return_value = []
 
     options = RetrievalOptions(
         limit=5,
@@ -106,7 +106,7 @@ def test_retrieve_builds_document_filter(retriever, document_ids):
         ]
     )
 
-    vector_store.search.assert_called_once_with(
+    qdrant_store.search_dense.assert_called_once_with(
         query_embedding=query_embedding,
         limit=5,
         query_filter=expected_filter,
@@ -114,7 +114,7 @@ def test_retrieve_builds_document_filter(retriever, document_ids):
 
 
 def test_retrieve_skips_empty_document_scope(retriever):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     options = RetrievalOptions(
         limit=5,
@@ -124,13 +124,13 @@ def test_retrieve_skips_empty_document_scope(retriever):
     assert instance.retrieve("Incident policy", options) == []
 
     embedding_service.embed_query.assert_not_called()
-    vector_store.search.assert_not_called()
+    qdrant_store.search_dense.assert_not_called()
 
 
 @pytest.mark.parametrize("query", ["", "   ", "\t\n"])
 @pytest.mark.parametrize("document_ids", [None, []])
 def test_retrieve_rejects_blank_query(retriever, query, document_ids):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     options = RetrievalOptions(
         limit=5,
@@ -141,14 +141,14 @@ def test_retrieve_rejects_blank_query(retriever, query, document_ids):
         instance.retrieve(query, options)
 
     embedding_service.embed_query.assert_not_called()
-    vector_store.search.assert_not_called()
+    qdrant_store.search_dense.assert_not_called()
 
 
 def test_retrieve_returns_empty_results(retriever):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     embedding_service.embed_query.return_value = [1.0, 0.0, 0.0]
-    vector_store.search.return_value = []
+    qdrant_store.search_dense.return_value = []
 
     results = instance.retrieve(
         "Unknown topic",
@@ -159,7 +159,7 @@ def test_retrieve_returns_empty_results(retriever):
 
 
 def test_retrieve_propagates_embedding_error(retriever):
-    instance, embedding_service, vector_store = retriever
+    instance, embedding_service, qdrant_store = retriever
 
     embedding_service.embed_query.side_effect = RuntimeError("Embedding service unavailable")
 
@@ -169,14 +169,14 @@ def test_retrieve_propagates_embedding_error(retriever):
             RetrievalOptions(limit=5),
         )
 
-    vector_store.search.assert_not_called()
+    qdrant_store.search_dense.assert_not_called()
 
 
-def test_retrieve_propagates_vector_store_error(retriever):
-    instance, embedding_service, vector_store = retriever
+def test_retrieve_propagates_qdrant_store_error(retriever):
+    instance, embedding_service, qdrant_store = retriever
 
     embedding_service.embed_query.return_value = [1.0, 0.0, 0.0]
-    vector_store.search.side_effect = RuntimeError("Qdrant unavailable")
+    qdrant_store.search_dense.side_effect = RuntimeError("Qdrant unavailable")
 
     with pytest.raises(RuntimeError, match="Qdrant unavailable"):
         instance.retrieve(

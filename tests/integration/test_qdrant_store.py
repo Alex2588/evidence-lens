@@ -6,7 +6,7 @@ from qdrant_client import models
 
 from evidence_lens.config import Settings
 from evidence_lens.models import DocumentChunk, PreparedDocument
-from evidence_lens.retrieval.vectorstore import QdrantVectorStore
+from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 pytestmark = pytest.mark.integration
 
@@ -25,10 +25,10 @@ def store(qdrant_url, qdrant_client):
     )
 
     with patch(
-        "evidence_lens.retrieval.vectorstore.get_settings",
+        "evidence_lens.retrieval.qdrant_store.get_settings",
         return_value=settings,
     ):
-        instance = QdrantVectorStore()
+        instance = QdrantStore()
 
     try:
         instance.initialize_collection()
@@ -52,6 +52,19 @@ def test_initialize_creates_collection_with_expected_schema(store, qdrant_client
 
     assert collection.payload_schema["document_id"].data_type == models.PayloadSchemaType.UUID
     assert collection.payload_schema["source"].data_type == models.PayloadSchemaType.KEYWORD
+
+    text_index = collection.payload_schema["contextualized_text"]
+
+    assert text_index.data_type == models.PayloadSchemaType.TEXT
+    assert isinstance(text_index.params, models.TextIndexParams)
+    assert text_index.params.tokenizer == models.TokenizerType.WORD
+    assert text_index.params.lowercase is True
+
+    assert isinstance(
+        text_index.params.scoring,
+        models.TextScoringParams,
+    )
+    assert text_index.params.scoring.type == models.TextScoringType.BM25
 
 
 @pytest.fixture
@@ -167,7 +180,7 @@ def test_initialize_preserves_existing_data(store, qdrant_client, document):
     assert result.count == len(document.chunks)
 
 
-def test_search_returns_ranked_results(store, document):
+def test_search_dense_returns_ranked_results(store, document):
     instance, _ = store
 
     instance.upsert(
@@ -175,7 +188,7 @@ def test_search_returns_ranked_results(store, document):
         [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0]],
     )
 
-    results = instance.search(
+    results = instance.search_dense(
         query_embedding=[1.0, 0.0, 0.0],
         limit=2,
     )
@@ -189,7 +202,7 @@ def test_search_returns_ranked_results(store, document):
         assert result.score == pytest.approx(expected_score)
 
 
-def test_search_respects_limit(store, document):
+def test_search_dense_respects_limit(store, document):
     instance, _ = store
 
     instance.upsert(
@@ -197,7 +210,7 @@ def test_search_respects_limit(store, document):
         [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0]],
     )
 
-    results = instance.search(
+    results = instance.search_dense(
         query_embedding=[1.0, 0.0, 0.0],
         limit=1,
     )
@@ -226,7 +239,7 @@ def another_document():
 
 
 @pytest.mark.parametrize("field_name", ["document_id", "source"])
-def test_search_filters_by_metadata(store, document, another_document, field_name):
+def test_search_dense_filters_by_metadata(store, document, another_document, field_name):
     instance, _ = store
 
     instance.upsert(
@@ -249,7 +262,7 @@ def test_search_filters_by_metadata(store, document, another_document, field_nam
         ]
     )
 
-    results = instance.search(
+    results = instance.search_dense(
         query_embedding=[1.0, 0.0, 0.0],
         limit=2,
         query_filter=query_filter,
@@ -268,7 +281,7 @@ def test_search_filters_by_metadata(store, document, another_document, field_nam
         (0.95, 0),
     ],
 )
-def test_search_respects_score_threshold(store, document, score_threshold, expected_count):
+def test_search_dense_respects_score_threshold(store, document, score_threshold, expected_count):
     instance, _ = store
 
     instance.upsert(
@@ -276,7 +289,7 @@ def test_search_respects_score_threshold(store, document, score_threshold, expec
         [[0.8, 0.6, 0.0], [0.6, 0.8, 0.0]],
     )
 
-    results = instance.search(
+    results = instance.search_dense(
         query_embedding=[1.0, 0.0, 0.0],
         limit=5,
         score_threshold=score_threshold,
@@ -287,11 +300,182 @@ def test_search_respects_score_threshold(store, document, score_threshold, expec
     assert [result.chunk for result in results] == (document.chunks[:expected_count])
 
 
-def test_search_returns_empty_results_for_empty_collection(store):
+def test_search_dense_returns_empty_results_for_empty_collection(store):
     instance, _ = store
 
-    results = instance.search(
+    results = instance.search_dense(
         query_embedding=[1.0, 0.0, 0.0],
+        limit=5,
+    )
+
+    assert results == []
+
+
+@pytest.fixture
+def bm25_document():
+    texts = [
+        "incident incident incident recovery",
+        "incident recovery service policy",
+        "database backup retention policy",
+    ]
+
+    return PreparedDocument(
+        document_id=UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        content_hash="c" * 64,
+        source="operations.pdf",
+        chunks=[
+            DocumentChunk(
+                text=text,
+                contextualized_text=f"Operations\n{text}",
+                source="operations.pdf",
+                page_numbers=[index + 1],
+                headings=["Operations"],
+                chunk_index=index,
+            )
+            for index, text in enumerate(texts)
+        ],
+    )
+
+
+@pytest.fixture
+def bm25_store(store, bm25_document):
+    instance, _ = store
+
+    instance.upsert(
+        document=bm25_document,
+        embeddings=[[1.0, 0.0, 0.0]] * len(bm25_document.chunks),
+    )
+
+    return instance
+
+
+def test_search_bm25_returns_ranked_results(bm25_store, bm25_document):
+    results = bm25_store.search_bm25(
+        query="incident",
+        limit=5,
+    )
+
+    assert len(results) == 2
+
+    assert [result.chunk_id for result in results] == [
+        uuid5(bm25_document.document_id, str(chunk.chunk_index))
+        for chunk in bm25_document.chunks[:2]
+    ]
+
+    assert all(result.document_id == bm25_document.document_id for result in results)
+
+    assert results[0].score > results[1].score > 0
+
+
+def test_search_bm25_is_case_insensitive(bm25_store):
+    lowercase_results = bm25_store.search_bm25(
+        query="incident",
+        limit=5,
+    )
+
+    uppercase_results = bm25_store.search_bm25(
+        query="INCIDENT",
+        limit=5,
+    )
+
+    assert len(lowercase_results) == 2
+    assert uppercase_results == lowercase_results
+
+
+def test_search_bm25_respects_limit(bm25_store, bm25_document):
+    results = bm25_store.search_bm25(
+        query="incident",
+        limit=1,
+    )
+
+    assert len(results) == 1
+    assert results[0].chunk == bm25_document.chunks[0]
+
+
+def test_search_bm25_returns_empty_results(bm25_store):
+    results = bm25_store.search_bm25(
+        query="cryptography",
+        limit=5,
+    )
+
+    assert results == []
+
+
+@pytest.mark.parametrize("field_name", ["document_id", "source"])
+def test_search_bm25_filters_by_metadata(bm25_store, bm25_document, another_document, field_name):
+    excluded_document = another_document.model_copy(
+        update={
+            "chunks": [
+                another_document.chunks[0].model_copy(
+                    update={
+                        "text": "incident incident incident incident",
+                        "contextualized_text": ("Operations\nincident incident incident incident"),
+                    }
+                )
+            ]
+        }
+    )
+
+    bm25_store.upsert(
+        document=excluded_document,
+        embeddings=[[1.0, 0.0, 0.0]],
+    )
+
+    field_value = (
+        str(bm25_document.document_id) if field_name == "document_id" else bm25_document.source
+    )
+
+    query_filter = models.Filter(
+        must=[
+            models.FieldCondition(
+                key=field_name,
+                match=models.MatchValue(value=field_value),
+            )
+        ]
+    )
+
+    results = bm25_store.search_bm25(
+        query="incident",
+        limit=2,
+        query_filter=query_filter,
+    )
+
+    assert [result.chunk for result in results] == (bm25_document.chunks[:2])
+
+    assert all(result.document_id == bm25_document.document_id for result in results)
+
+
+def test_search_bm25_respects_score_threshold(bm25_store):
+    baseline_results = bm25_store.search_bm25(
+        query="incident",
+        limit=5,
+    )
+
+    assert len(baseline_results) == 2
+
+    high_score = baseline_results[0].score
+    low_score = baseline_results[1].score
+
+    assert high_score > low_score > 0
+
+    threshold = (high_score + low_score) / 2
+
+    results = bm25_store.search_bm25(
+        query="incident",
+        limit=5,
+        score_threshold=threshold,
+    )
+
+    assert len(results) == 1
+    assert results[0].chunk_id == baseline_results[0].chunk_id
+    assert results[0].score >= threshold
+
+
+def test_search_bm25_returns_empty_results_for_empty_collection(store):
+    instance, _ = store
+
+    results = instance.search_bm25(
+        query="incident",
         limit=5,
     )
 

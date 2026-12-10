@@ -14,7 +14,7 @@ from evidence_lens.models import (
     PreparedDocument,
 )
 from evidence_lens.retrieval.embeddings import EmbeddingService
-from evidence_lens.retrieval.vectorstore import QdrantVectorStore
+from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 
 @pytest.fixture
@@ -29,8 +29,8 @@ def service():
         instance=True,
         spec_set=True,
     )
-    vector_store = create_autospec(
-        QdrantVectorStore,
+    qdrant_store = create_autospec(
+        QdrantStore,
         instance=True,
         spec_set=True,
     )
@@ -38,10 +38,10 @@ def service():
     instance = DocumentIngestionService(
         preparation_pipeline=preparation_pipeline,
         embedding_service=embedding_service,
-        vector_store=vector_store,
+        qdrant_store=qdrant_store,
     )
 
-    return instance, preparation_pipeline, embedding_service, vector_store
+    return instance, preparation_pipeline, embedding_service, qdrant_store
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ def document():
 
 
 def test_ingest_returns_result(service, document):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
     file_path = Path("sample.pdf")
     embeddings = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
 
@@ -86,14 +86,14 @@ def test_ingest_returns_result(service, document):
         [chunk.contextualized_text for chunk in document.chunks]
     )
 
-    vector_store.upsert.assert_called_once_with(
+    qdrant_store.upsert.assert_called_once_with(
         document=document,
         embeddings=embeddings,
     )
 
 
 def test_ingest_skips_empty_document(service, document):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
     empty_document = document.model_copy(update={"chunks": []})
 
     preparation.prepare.return_value = empty_document
@@ -107,11 +107,11 @@ def test_ingest_skips_empty_document(service, document):
     )
 
     embedding.embed_documents.assert_not_called()
-    vector_store.upsert.assert_not_called()
+    qdrant_store.upsert.assert_not_called()
 
 
 def test_ingest_propagates_preparation_error(service):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
 
     preparation.prepare.side_effect = ValueError("Invalid document")
 
@@ -119,11 +119,11 @@ def test_ingest_propagates_preparation_error(service):
         instance.ingest(Path("sample.pdf"))
 
     embedding.embed_documents.assert_not_called()
-    vector_store.upsert.assert_not_called()
+    qdrant_store.upsert.assert_not_called()
 
 
 def test_ingest_propagates_embedding_error(service, document):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
 
     preparation.prepare.return_value = document
     embedding.embed_documents.side_effect = RuntimeError("Embedding service unavailable")
@@ -131,27 +131,27 @@ def test_ingest_propagates_embedding_error(service, document):
     with pytest.raises(RuntimeError, match="Embedding service unavailable"):
         instance.ingest(Path("sample.pdf"))
 
-    vector_store.upsert.assert_not_called()
+    qdrant_store.upsert.assert_not_called()
 
 
 def test_ingest_propagates_persistence_error(service, document):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
 
     preparation.prepare.return_value = document
     embedding.embed_documents.return_value = [
         [1.0, 0.0, 0.0],
         [0.0, 1.0, 0.0],
     ]
-    vector_store.upsert.side_effect = RuntimeError("Qdrant unavailable")
+    qdrant_store.upsert.side_effect = RuntimeError("Qdrant unavailable")
 
     with pytest.raises(RuntimeError, match="Qdrant unavailable"):
         instance.ingest(Path("sample.pdf"))
 
-    vector_store.upsert.assert_called_once()
+    qdrant_store.upsert.assert_called_once()
 
 
 def test_ingest_executes_dependencies_in_order(service, document):
-    instance, preparation, embedding, vector_store = service
+    instance, preparation, embedding, qdrant_store = service
     file_path = Path("sample.pdf")
     texts = [chunk.contextualized_text for chunk in document.chunks]
     embeddings = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
@@ -162,14 +162,14 @@ def test_ingest_executes_dependencies_in_order(service, document):
     manager = Mock()
     manager.attach_mock(preparation, "preparation")
     manager.attach_mock(embedding, "embedding")
-    manager.attach_mock(vector_store, "vector_store")
+    manager.attach_mock(qdrant_store, "qdrant_store")
 
     instance.ingest(file_path)
 
     assert manager.mock_calls == [
         call.preparation.prepare(file_path=file_path),
         call.embedding.embed_documents(texts),
-        call.vector_store.upsert(
+        call.qdrant_store.upsert(
             document=document,
             embeddings=embeddings,
         ),

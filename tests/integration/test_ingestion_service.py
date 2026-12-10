@@ -10,7 +10,7 @@ from evidence_lens.ingestion.preparation.pipeline import (
 )
 from evidence_lens.ingestion.service import DocumentIngestionService
 from evidence_lens.retrieval.embeddings import EmbeddingService
-from evidence_lens.retrieval.vectorstore import QdrantVectorStore
+from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 pytestmark = pytest.mark.integration
 
@@ -39,12 +39,12 @@ def ingestion_service(tmp_path, qdrant_url, qdrant_client):
             return_value=settings,
         ),
         patch(
-            "evidence_lens.retrieval.vectorstore.get_settings",
+            "evidence_lens.retrieval.qdrant_store.get_settings",
             return_value=settings,
         ),
     ):
         preparation_pipeline = DocumentPreparationPipeline()
-        vector_store = QdrantVectorStore()
+        qdrant_store = QdrantStore()
 
         embedding_service = create_autospec(
             EmbeddingService,
@@ -56,12 +56,12 @@ def ingestion_service(tmp_path, qdrant_url, qdrant_client):
         ]
 
         try:
-            vector_store.initialize_collection()
+            qdrant_store.initialize_collection()
 
             service = DocumentIngestionService(
                 preparation_pipeline=preparation_pipeline,
                 embedding_service=embedding_service,
-                vector_store=vector_store,
+                qdrant_store=qdrant_store,
             )
 
             yield service, collection_name, embedding_service
@@ -70,7 +70,7 @@ def ingestion_service(tmp_path, qdrant_url, qdrant_client):
                 preparation_pipeline.close()
             finally:
                 try:
-                    vector_store.close()
+                    qdrant_store.close()
                 finally:
                     qdrant_client.delete_collection(collection_name)
 
