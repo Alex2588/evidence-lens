@@ -1,4 +1,4 @@
-from uuid import uuid5
+from uuid import UUID, uuid5
 
 from qdrant_client import QdrantClient, models
 
@@ -153,7 +153,7 @@ class QdrantStore:
             raise RuntimeError(f"Point '{point.id}' has no payload")
 
         return SearchResult(
-            chunk_id=point.id,
+            chunk_id=UUID(str(point.id)),
             score=point.score,
             document_id=point.payload["document_id"],
             chunk=DocumentChunk.model_validate(point.payload),
