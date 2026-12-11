@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import create_autospec, patch
 from uuid import uuid4, uuid5
 
@@ -15,7 +14,6 @@ from evidence_lens.retrieval.qdrant_store import QdrantStore
 pytestmark = pytest.mark.integration
 
 _EMBEDDING_DIMENSIONS = 3
-_SAMPLE_PDF = Path(__file__).resolve().parents[1] / "fixtures" / "sample.pdf"
 
 
 @pytest.fixture
@@ -75,12 +73,12 @@ def ingestion_service(tmp_path, qdrant_url, qdrant_client):
                     qdrant_client.delete_collection(collection_name)
 
 
-def test_ingest_persists_document(ingestion_service, qdrant_client):
+def test_ingest_persists_document(ingestion_service, qdrant_client, sample_pdf):
     service, collection_name, embedding_service = ingestion_service
 
-    result = service.ingest(_SAMPLE_PDF)
+    result = service.ingest(sample_pdf)
 
-    assert result.source == _SAMPLE_PDF.name
+    assert result.source == sample_pdf.name
     assert result.chunk_count > 0
 
     assert (
@@ -123,17 +121,16 @@ def test_ingest_persists_document(ingestion_service, qdrant_client):
     )
 
 
-def test_ingest_is_idempotent(ingestion_service, qdrant_client):
+def test_ingest_is_idempotent(ingestion_service, qdrant_client, sample_pdf):
     service, collection_name, embedding_service = ingestion_service
 
-    first_result = service.ingest(_SAMPLE_PDF)
+    first_result = service.ingest(sample_pdf)
+    second_result = service.ingest(sample_pdf)
 
     with patch(
         "evidence_lens.ingestion.preparation.parser.DocumentParser.parse",
         autospec=True,
     ) as parse:
-        second_result = service.ingest(_SAMPLE_PDF)
-
         parse.assert_not_called()
 
     assert first_result.chunk_count > 0

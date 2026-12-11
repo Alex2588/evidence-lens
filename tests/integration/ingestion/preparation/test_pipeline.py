@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -18,19 +17,17 @@ def pipeline(tmp_path):
         return_value=settings,
     ):
         instance = DocumentPreparationPipeline()
-        yield instance
-        instance.close()
+
+        try:
+            yield instance
+        finally:
+            instance.close()
 
 
-@pytest.fixture
-def document_file():
-    return Path(__file__).resolve().parents[1] / "fixtures" / "sample.pdf"
+def test_prepare_document(pipeline, sample_pdf):
+    document = pipeline.prepare(sample_pdf)
 
-
-def test_prepare_document(pipeline, document_file):
-    document = pipeline.prepare(document_file)
-
-    assert document.source == document_file.name
+    assert document.source == sample_pdf.name
     assert document.chunks
     assert all(chunk.source == document.source for chunk in document.chunks)
     assert any(
@@ -38,21 +35,21 @@ def test_prepare_document(pipeline, document_file):
     )
 
 
-def test_process_reuses_cached_chunks(pipeline, document_file):
-    original = pipeline.prepare(document_file)
+def test_prepare_reuses_cached_chunks(pipeline, sample_pdf):
+    original = pipeline.prepare(sample_pdf)
 
     with patch.object(pipeline._parser, "parse") as parser:
-        cached = pipeline.prepare(document_file)
+        cached = pipeline.prepare(sample_pdf)
 
         assert cached == original
         parser.assert_not_called()
 
 
-def test_process_handles_identical_documents(pipeline, document_file, tmp_path):
+def test_prepare_handles_identical_documents(pipeline, sample_pdf, tmp_path):
     copied_file = tmp_path / "renamed.pdf"
-    copied_file.write_bytes(document_file.read_bytes())
+    copied_file.write_bytes(sample_pdf.read_bytes())
 
-    original = pipeline.prepare(document_file)
+    original = pipeline.prepare(sample_pdf)
 
     with patch.object(pipeline._parser, "parse") as parser:
         copied = pipeline.prepare(copied_file)

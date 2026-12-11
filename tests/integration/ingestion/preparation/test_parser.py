@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 from docling_core.types.doc import DoclingDocument
 
@@ -9,9 +7,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(scope="module")
-def document() -> DoclingDocument:
-    file_path = Path(__file__).resolve().parents[1] / "fixtures" / "sample.pdf"
-    return DocumentParser().parse(file_path)
+def document(sample_pdf) -> DoclingDocument:
+    parser = DocumentParser()
+    return parser.parse(sample_pdf)
 
 
 def test_parse_returns_docling_document(document):
