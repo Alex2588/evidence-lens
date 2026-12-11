@@ -10,11 +10,10 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(scope="module")
-def chunks() -> list[DocumentChunk]:
-    file_path = Path(__file__).resolve().parents[1] / "fixtures" / "sample.pdf"
-    document = DocumentParser().parse(file_path)
+def chunks(sample_pdf: Path) -> list[DocumentChunk]:
+    document = DocumentParser().parse(sample_pdf)
 
-    return DocumentChunker().chunk(document, source=file_path.name)
+    return DocumentChunker().chunk(document, source=sample_pdf.name)
 
 
 def test_chunk_produces_document_chunks(chunks):
