@@ -1,4 +1,5 @@
-from docling.chunking import HybridChunker
+from docling_core.transforms.chunker.doc_chunk import DocMeta
+from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import (
     HuggingFaceTokenizer,
 )
@@ -25,11 +26,14 @@ class DocumentChunker:
         enriched_chunks: list[DocumentChunk] = []
 
         for i, chunk in enumerate(chunks):
+            meta = chunk.meta
+
+            if not isinstance(meta, DocMeta):
+                raise TypeError(f"Expected DocMeta, got {type(meta).__name__}")
+
             contextualized_text = self._chunker.contextualize(chunk=chunk)
-            headings = chunk.meta.headings or []
-            page_numbers = sorted(
-                {prov.page_no for item in chunk.meta.doc_items for prov in item.prov}
-            )
+            headings = meta.headings or []
+            page_numbers = sorted({prov.page_no for item in meta.doc_items for prov in item.prov})
             doc_chunk = DocumentChunk(
                 text=chunk.text,
                 contextualized_text=contextualized_text,

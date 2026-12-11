@@ -2,6 +2,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from docling_core.transforms.chunker.doc_chunk import DocChunk, DocMeta
+from docling_core.types.doc import (
+    BoundingBox,
+    DocItemLabel,
+    DoclingDocument,
+    ProvenanceItem,
+)
 
 from evidence_lens.ingestion.preparation.chunker import DocumentChunker
 from evidence_lens.models import DocumentChunk
@@ -22,11 +29,26 @@ def make_chunk(
     headings=None,
     pages=(1,),
 ):
-    return SimpleNamespace(
+    document = DoclingDocument(name="sample")
+
+    doc_items = [
+        document.add_text(
+            label=DocItemLabel.TEXT,
+            text=text,
+            prov=ProvenanceItem(
+                page_no=page,
+                bbox=BoundingBox(l=0, t=100, r=100, b=0),
+                charspan=(0, len(text)),
+            ),
+        )
+        for page in pages
+    ]
+
+    return DocChunk(
         text=text,
-        meta=SimpleNamespace(
+        meta=DocMeta(
             headings=headings,
-            doc_items=[SimpleNamespace(prov=[SimpleNamespace(page_no=page)]) for page in pages],
+            doc_items=doc_items,
         ),
     )
 
@@ -111,4 +133,23 @@ def test_chunk_returns_empty_list(chunker):
     result = service.chunk(Mock(), source="sample.pdf")
 
     assert result == []
+    native_chunker.contextualize.assert_not_called()
+
+
+def test_chunk_rejects_invalid_metadata_type(chunker):
+    service, native_chunker = chunker
+
+    raw_chunk = SimpleNamespace(
+        text="Sample text",
+        meta=SimpleNamespace(),
+    )
+
+    native_chunker.chunk.return_value = iter([raw_chunk])
+
+    with pytest.raises(
+        TypeError,
+        match="Expected DocMeta, got SimpleNamespace",
+    ):
+        service.chunk(Mock(), source="sample.pdf")
+
     native_chunker.contextualize.assert_not_called()
