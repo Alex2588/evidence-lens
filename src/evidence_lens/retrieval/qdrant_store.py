@@ -95,6 +95,58 @@ class QdrantStore:
 
         return [self._map_point(point) for point in query_results.points]
 
+    def search_hybrid(
+        self,
+        query: str,
+        query_embedding: list[float],
+        limit: int,
+        prefetch_limit: int,
+        query_filter: models.Filter | None = None,
+        score_threshold: float | None = None,
+    ) -> list[SearchResult]:
+        if not query.strip():
+            raise ValueError("Query cannot be empty")
+
+        if len(query_embedding) != self._embedding_dimensions:
+            raise ValueError(
+                f"Hybrid search query has incompatible embedding dimensions: "
+                f"expected {self._embedding_dimensions}, got {len(query_embedding)}"
+            )
+
+        if limit <= 0:
+            raise ValueError("Results limit must be at least 1")
+
+        if prefetch_limit < limit:
+            raise ValueError(
+                f"Prefetch limit ({prefetch_limit}) must be at least the results limit ({limit})"
+            )
+
+        prefetch = [
+            models.Prefetch(
+                query=query_embedding,
+                limit=prefetch_limit,
+                filter=query_filter,
+            ),
+            models.Prefetch(
+                query=models.TextQuery(text=query),
+                using=self._BM25_TEXT_FIELD,
+                limit=prefetch_limit,
+                filter=query_filter,
+            ),
+        ]
+
+        query_results = self._client.query_points(
+            collection_name=self._collection_name,
+            prefetch=prefetch,
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            limit=limit,
+            with_payload=True,
+            with_vectors=False,
+            score_threshold=score_threshold,
+        )
+
+        return [self._map_point(point) for point in query_results.points]
+
     @staticmethod
     def _map_point(point: models.ScoredPoint) -> SearchResult:
         if point.payload is None:

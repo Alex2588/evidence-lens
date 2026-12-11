@@ -480,3 +480,232 @@ def test_search_bm25_returns_empty_results_for_empty_collection(store):
     )
 
     assert results == []
+
+
+@pytest.fixture
+def hybrid_documents():
+    corpus = [
+        ("service.pdf", "service outage recovery procedure"),
+        ("recovery.pdf", "incident incident recovery procedure"),
+        ("incident.pdf", "incident incident incident procedure"),
+        ("database.pdf", "database backup retention policy"),
+    ]
+
+    return [
+        PreparedDocument(
+            document_id=uuid5(UUID(int=0), source),
+            content_hash=str(index + 1) * 64,
+            source=source,
+            chunks=[
+                DocumentChunk(
+                    text=text,
+                    contextualized_text=f"Operations\n{text}",
+                    source=source,
+                    page_numbers=[1],
+                    headings=["Operations"],
+                    chunk_index=0,
+                )
+            ],
+        )
+        for index, (source, text) in enumerate(corpus)
+    ]
+
+
+@pytest.fixture
+def hybrid_store(store, hybrid_documents):
+    instance, _ = store
+
+    embeddings = [
+        [1.0, 0.0, 0.0],
+        [0.8, 0.6, 0.0],
+        [0.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0],
+    ]
+
+    for document, embedding in zip(hybrid_documents, embeddings, strict=True):
+        instance.upsert(
+            document=document,
+            embeddings=[embedding],
+        )
+
+    return instance
+
+
+def test_search_hybrid_combines_dense_and_bm25_rankings(hybrid_store, hybrid_documents):
+    dense_results = hybrid_store.search_dense(
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+    )
+
+    bm25_results = hybrid_store.search_bm25(
+        query="incident",
+        limit=2,
+    )
+
+    assert [result.document_id for result in dense_results] == [
+        hybrid_documents[0].document_id,
+        hybrid_documents[1].document_id,
+    ]
+
+    assert [result.document_id for result in bm25_results] == [
+        hybrid_documents[2].document_id,
+        hybrid_documents[1].document_id,
+    ]
+
+    results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+        prefetch_limit=2,
+    )
+
+    assert len(results) == 2
+
+    assert results[0].document_id == hybrid_documents[1].document_id
+    assert results[0].chunk == hybrid_documents[1].chunks[0]
+    assert results[0].chunk_id == uuid5(hybrid_documents[1].document_id, "0")
+
+    assert results[0].score > results[1].score > 0
+
+    assert results[1].document_id in {
+        hybrid_documents[0].document_id,
+        hybrid_documents[2].document_id,
+    }
+
+
+def test_search_hybrid_deduplicates_candidates(hybrid_store, hybrid_documents):
+    results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=4,
+        prefetch_limit=4,
+    )
+
+    assert len(results) == 4
+    assert len({result.chunk_id for result in results}) == 4
+
+    assert {result.document_id for result in results} == {
+        document.document_id for document in hybrid_documents
+    }
+
+    scores = [result.score for result in results]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_search_hybrid_respects_limit(hybrid_store, hybrid_documents):
+    results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=1,
+        prefetch_limit=2,
+    )
+
+    assert len(results) == 1
+    assert results[0].document_id == hybrid_documents[1].document_id
+
+
+@pytest.mark.parametrize("field_name", ["document_id", "source"])
+def test_search_hybrid_filters_before_candidate_selection(
+    hybrid_store, hybrid_documents, field_name
+):
+    eligible_document = hybrid_documents[1]
+
+    field_value = (
+        str(eligible_document.document_id)
+        if field_name == "document_id"
+        else eligible_document.source
+    )
+
+    query_filter = models.Filter(
+        must=[
+            models.FieldCondition(
+                key=field_name,
+                match=models.MatchValue(value=field_value),
+            )
+        ]
+    )
+
+    results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=1,
+        prefetch_limit=1,
+        query_filter=query_filter,
+    )
+
+    assert len(results) == 1
+    assert results[0].document_id == eligible_document.document_id
+    assert results[0].chunk == eligible_document.chunks[0]
+    assert results[0].score == pytest.approx(1.0)
+
+
+def test_search_hybrid_respects_score_threshold(hybrid_store):
+    baseline_results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+        prefetch_limit=2,
+    )
+
+    assert len(baseline_results) == 2
+
+    high_score = baseline_results[0].score
+    low_score = baseline_results[1].score
+
+    assert high_score > low_score > 0
+
+    threshold = (high_score + low_score) / 2
+
+    results = hybrid_store.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+        prefetch_limit=2,
+        score_threshold=threshold,
+    )
+
+    assert len(results) == 1
+    assert results[0].chunk_id == baseline_results[0].chunk_id
+    assert results[0].score >= threshold
+
+
+def test_search_hybrid_returns_dense_candidates_without_lexical_matches(
+    hybrid_store,
+):
+    bm25_results = hybrid_store.search_bm25(
+        query="cryptography",
+        limit=2,
+    )
+
+    assert bm25_results == []
+
+    dense_results = hybrid_store.search_dense(
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+    )
+
+    results = hybrid_store.search_hybrid(
+        query="cryptography",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=2,
+        prefetch_limit=2,
+    )
+
+    assert len(results) == 2
+
+    assert [result.chunk_id for result in results] == [result.chunk_id for result in dense_results]
+
+    assert results[0].score > results[1].score > 0
+
+
+def test_search_hybrid_returns_empty_results_for_empty_collection(store):
+    instance, _ = store
+
+    results = instance.search_hybrid(
+        query="incident",
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=5,
+        prefetch_limit=20,
+    )
+
+    assert results == []
