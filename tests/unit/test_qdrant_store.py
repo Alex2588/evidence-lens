@@ -480,6 +480,213 @@ def test_search_bm25_propagates_client_error(store):
         )
 
 
+def test_search_hybrid_returns_ranked_results(store, document, scored_points):
+    instance, client = store
+    client.query_points.return_value = QueryResponse(points=scored_points)
+
+    results = instance.search_hybrid(
+        query="Incident policy",
+        query_embedding=[0.1, 0.2, 0.3],
+        limit=2,
+        prefetch_limit=20,
+    )
+
+    assert results == [
+        SearchResult(
+            chunk_id=uuid5(document.document_id, str(chunk.chunk_index)),
+            document_id=document.document_id,
+            chunk=chunk,
+            score=score,
+        )
+        for chunk, score in zip(document.chunks, [0.95, 0.75], strict=True)
+    ]
+
+    client.query_points.assert_called_once_with(
+        collection_name="test_collection",
+        prefetch=[
+            models.Prefetch(
+                query=[0.1, 0.2, 0.3],
+                limit=20,
+                filter=None,
+            ),
+            models.Prefetch(
+                query=models.TextQuery(text="Incident policy"),
+                using="contextualized_text",
+                limit=20,
+                filter=None,
+            ),
+        ],
+        query=models.FusionQuery(fusion=models.Fusion.RRF),
+        limit=2,
+        with_payload=True,
+        with_vectors=False,
+        score_threshold=None,
+    )
+
+
+def test_search_hybrid_forwards_optional_parameters(store, document):
+    instance, client = store
+    client.query_points.return_value = QueryResponse(points=[])
+
+    query_filter = models.Filter(
+        must=[
+            models.FieldCondition(
+                key="document_id",
+                match=models.MatchValue(
+                    value=str(document.document_id),
+                ),
+            )
+        ]
+    )
+
+    instance.search_hybrid(
+        query="Incident policy",
+        query_embedding=[0.1, 0.2, 0.3],
+        limit=5,
+        prefetch_limit=20,
+        query_filter=query_filter,
+        score_threshold=0.5,
+    )
+
+    client.query_points.assert_called_once_with(
+        collection_name="test_collection",
+        prefetch=[
+            models.Prefetch(
+                query=[0.1, 0.2, 0.3],
+                limit=20,
+                filter=query_filter,
+            ),
+            models.Prefetch(
+                query=models.TextQuery(text="Incident policy"),
+                using="contextualized_text",
+                limit=20,
+                filter=query_filter,
+            ),
+        ],
+        query=models.FusionQuery(fusion=models.Fusion.RRF),
+        limit=5,
+        with_payload=True,
+        with_vectors=False,
+        score_threshold=0.5,
+    )
+
+
+@pytest.mark.parametrize("query", ["", "   ", "\t\n"])
+def test_search_hybrid_rejects_blank_query(store, query):
+    instance, client = store
+
+    with pytest.raises(ValueError, match="Query cannot be empty"):
+        instance.search_hybrid(
+            query=query,
+            query_embedding=[0.1, 0.2, 0.3],
+            limit=5,
+            prefetch_limit=20,
+        )
+
+    client.query_points.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "query_embedding",
+    [
+        [],
+        [0.1, 0.2],
+        [0.1, 0.2, 0.3, 0.4],
+    ],
+)
+def test_search_hybrid_rejects_invalid_dimensions(store, query_embedding):
+    instance, client = store
+
+    with pytest.raises(ValueError, match="incompatible embedding dimensions"):
+        instance.search_hybrid(
+            query="Incident policy",
+            query_embedding=query_embedding,
+            limit=5,
+            prefetch_limit=20,
+        )
+
+    client.query_points.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_search_hybrid_rejects_invalid_limit(store, limit):
+    instance, client = store
+
+    with pytest.raises(ValueError, match="Results limit must be at least 1"):
+        instance.search_hybrid(
+            query="Incident policy",
+            query_embedding=[0.1, 0.2, 0.3],
+            limit=limit,
+            prefetch_limit=20,
+        )
+
+    client.query_points.assert_not_called()
+
+
+@pytest.mark.parametrize("prefetch_limit", [-1, 0, 4])
+def test_search_hybrid_rejects_insufficient_prefetch_limit(store, prefetch_limit):
+    instance, client = store
+
+    with pytest.raises(ValueError, match="Prefetch limit"):
+        instance.search_hybrid(
+            query="Incident policy",
+            query_embedding=[0.1, 0.2, 0.3],
+            limit=5,
+            prefetch_limit=prefetch_limit,
+        )
+
+    client.query_points.assert_not_called()
+
+
+def test_search_hybrid_accepts_prefetch_limit_equal_to_results_limit(store):
+    instance, client = store
+    client.query_points.return_value = QueryResponse(points=[])
+
+    results = instance.search_hybrid(
+        query="Incident policy",
+        query_embedding=[0.1, 0.2, 0.3],
+        limit=5,
+        prefetch_limit=5,
+    )
+
+    assert results == []
+
+    client.query_points.assert_called_once()
+
+    prefetch = client.query_points.call_args.kwargs["prefetch"]
+
+    assert len(prefetch) == 2
+    assert all(branch.limit == 5 for branch in prefetch)
+
+
+def test_search_hybrid_returns_empty_results(store):
+    instance, client = store
+    client.query_points.return_value = QueryResponse(points=[])
+
+    results = instance.search_hybrid(
+        query="Incident policy",
+        query_embedding=[0.1, 0.2, 0.3],
+        limit=5,
+        prefetch_limit=20,
+    )
+
+    assert results == []
+    client.query_points.assert_called_once()
+
+
+def test_search_hybrid_propagates_client_error(store):
+    instance, client = store
+    client.query_points.side_effect = RuntimeError("Qdrant unavailable")
+
+    with pytest.raises(RuntimeError, match="Qdrant unavailable"):
+        instance.search_hybrid(
+            query="Incident policy",
+            query_embedding=[0.1, 0.2, 0.3],
+            limit=5,
+            prefetch_limit=20,
+        )
+
+
 def test_close_releases_client(store):
     instance, client = store
 
