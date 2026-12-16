@@ -88,3 +88,16 @@ class GeneratedAnswer(BaseModel):
     abstained: bool = Field(
         description="Whether the supplied context was insufficient to answer.",
     )
+
+
+class AnswerResult(BaseModel):
+    answer: str = Field(
+        min_length=1,
+        description="Generated answer or explanation of insufficient context.",
+    )
+    citations: list[ContextPassage] = Field(
+        description="Resolved context passages cited by the generated answer.",
+    )
+    abstained: bool = Field(
+        description="Whether the system abstained due to insufficient context.",
+    )
