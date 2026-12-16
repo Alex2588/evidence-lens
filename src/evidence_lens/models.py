@@ -63,3 +63,28 @@ class RetrievalOptions(BaseModel):
             "None searches all documents; an empty list matches no documents."
         ),
     )
+
+
+class ContextPassage(BaseModel):
+    passage_id: str = Field(
+        pattern=r"^P[1-9][0-9]*$",
+        description="Request-local identifier for a context passage.",
+    )
+    search_result: SearchResult
+
+
+class RetrievedContext(BaseModel):
+    passages: list[ContextPassage]
+
+
+class GeneratedAnswer(BaseModel):
+    answer: str = Field(
+        min_length=1,
+        description="Answer based on the supplied context.",
+    )
+    passage_ids: list[str] = Field(
+        description="Identifiers of context passages cited by the answer.",
+    )
+    abstained: bool = Field(
+        description="Whether the supplied context was insufficient to answer.",
+    )
