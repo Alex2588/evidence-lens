@@ -3,47 +3,34 @@ from unittest.mock import patch
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from evidence_lens.config import Settings
 from evidence_lens.generation.tokenizer import TokenCounter
 
-
-@pytest.fixture
-def settings():
-    return Settings(llm_tokenizer="test-tokenizer")
+_MODULE = "evidence_lens.generation.tokenizer"
+_TOKENIZER_NAME = "test-tokenizer"
 
 
 @pytest.fixture
 def tokenizer():
-    with patch("evidence_lens.generation.tokenizer.AutoTokenizer") as mock:
+    with patch(f"{_MODULE}.AutoTokenizer") as mock:
         yield mock.from_pretrained.return_value
 
 
 @pytest.fixture
-def token_counter(settings, tokenizer):
-    with patch(
-        "evidence_lens.generation.tokenizer.get_settings",
-        return_value=settings,
-    ):
-        return TokenCounter()
+def token_counter(tokenizer):
+    return TokenCounter(tokenizer_name=_TOKENIZER_NAME)
 
 
-def test_token_counter_initializes_tokenizer_once(settings):
-    with (
-        patch(
-            "evidence_lens.generation.tokenizer.get_settings",
-            return_value=settings,
-        ),
-        patch("evidence_lens.generation.tokenizer.AutoTokenizer") as mock_tokenizer,
-    ):
+def test_token_counter_initializes_tokenizer_once():
+    with patch(f"{_MODULE}.AutoTokenizer") as mock_tokenizer:
         tokenizer = mock_tokenizer.from_pretrained.return_value
         tokenizer.encode.return_value = [1, 2, 3]
 
-        counter = TokenCounter()
+        counter = TokenCounter(tokenizer_name=_TOKENIZER_NAME)
 
         counter.count_text("First text")
         counter.count_text("Second text")
 
-    mock_tokenizer.from_pretrained.assert_called_once_with(settings.llm_tokenizer)
+    mock_tokenizer.from_pretrained.assert_called_once_with(_TOKENIZER_NAME)
 
 
 def test_count_text_returns_token_count(token_counter, tokenizer):
@@ -154,18 +141,12 @@ def test_count_messages_counts_formatted_prompt(token_counter, tokenizer):
     )
 
 
-def test_token_counter_propagates_initialization_error(settings):
-    with (
-        patch(
-            "evidence_lens.generation.tokenizer.get_settings",
-            return_value=settings,
-        ),
-        patch("evidence_lens.generation.tokenizer.AutoTokenizer") as mock_tokenizer,
-    ):
+def test_token_counter_propagates_initialization_error():
+    with patch(f"{_MODULE}.AutoTokenizer") as mock_tokenizer:
         mock_tokenizer.from_pretrained.side_effect = OSError("Tokenizer unavailable")
 
         with pytest.raises(OSError, match="Tokenizer unavailable"):
-            TokenCounter()
+            TokenCounter(tokenizer_name=_TOKENIZER_NAME)
 
 
 def test_count_text_propagates_encoding_error(token_counter, tokenizer):
@@ -190,3 +171,24 @@ def test_count_messages_propagates_encoding_error(token_counter, tokenizer):
 
     with pytest.raises(RuntimeError, match="Encoding failed"):
         token_counter.count_messages([HumanMessage(content="Recovery target?")])
+
+
+@pytest.mark.parametrize(
+    "invalid_prompt",
+    [
+        None,
+        [1, 2, 3],
+        {"input_ids": [1, 2, 3]},
+    ],
+)
+def test_count_messages_rejects_non_string_chat_template(
+    token_counter,
+    tokenizer,
+    invalid_prompt,
+):
+    tokenizer.apply_chat_template.return_value = invalid_prompt
+
+    with pytest.raises(RuntimeError, match="Expected str"):
+        token_counter.count_messages([HumanMessage(content="Recovery target?")])
+
+    tokenizer.encode.assert_not_called()

@@ -1,13 +1,19 @@
-from evidence_lens.config import get_settings
 from evidence_lens.generation.tokenizer import TokenCounter
 from evidence_lens.models import ContextPassage, RetrievedContext, SearchResult
 
 
 class ContextBuilder:
-    def __init__(self, token_counter: TokenCounter) -> None:
-        settings = get_settings()
+    def __init__(
+        self,
+        token_counter: TokenCounter,
+        *,
+        max_tokens: int,
+    ) -> None:
+        if max_tokens <= 0:
+            raise ValueError("Context token budget must be at least 1")
+
         self._token_counter = token_counter
-        self._context_max_tokens = settings.context_max_tokens
+        self._context_max_tokens = max_tokens
 
     def build(
         self,

@@ -6,20 +6,33 @@ from docling_core.transforms.chunker.tokenizer.huggingface import (
 from docling_core.types.doc.document import DoclingDocument
 from transformers import AutoTokenizer
 
-from evidence_lens.config import get_settings
 from evidence_lens.models import DocumentChunk
 
 
 class DocumentChunker:
-    def __init__(self) -> None:
-        settings = get_settings()
+    def __init__(
+        self,
+        *,
+        tokenizer_name: str,
+        max_tokens: int,
+    ) -> None:
+        self._tokenizer_name = tokenizer_name
+        self._max_tokens = max_tokens
 
         tokenizer = HuggingFaceTokenizer(
-            tokenizer=AutoTokenizer.from_pretrained(settings.embedding_tokenizer),
-            max_tokens=settings.chunk_max_tokens,
+            tokenizer=AutoTokenizer.from_pretrained(tokenizer_name),
+            max_tokens=max_tokens,
         )
 
         self._chunker = HybridChunker(tokenizer=tokenizer, merge_peers=True)
+
+    @property
+    def tokenizer_name(self) -> str:
+        return self._tokenizer_name
+
+    @property
+    def max_tokens(self) -> int:
+        return self._max_tokens
 
     def chunk(self, document: DoclingDocument, source: str) -> list[DocumentChunk]:
         chunks = self._chunker.chunk(dl_doc=document)

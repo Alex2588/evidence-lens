@@ -2,18 +2,25 @@ from uuid import UUID, uuid5
 
 from qdrant_client import QdrantClient, models
 
-from evidence_lens.config import get_settings
 from evidence_lens.models import DocumentChunk, PreparedDocument, SearchResult
 
 
 class QdrantStore:
     _BM25_TEXT_FIELD = "contextualized_text"
 
-    def __init__(self) -> None:
-        settings = get_settings()
-        self._client = QdrantClient(url=settings.qdrant_url)
-        self._collection_name = settings.qdrant_collection
-        self._embedding_dimensions = settings.embedding_dimensions
+    def __init__(
+        self,
+        *,
+        url: str,
+        collection_name: str,
+        embedding_dimensions: int,
+    ) -> None:
+        if embedding_dimensions <= 0:
+            raise ValueError("Embedding dimensions must be at least 1")
+
+        self._client = QdrantClient(url=url)
+        self._collection_name = collection_name
+        self._embedding_dimensions = embedding_dimensions
 
     def initialize_collection(self) -> None:
         if not self._client.collection_exists(self._collection_name):

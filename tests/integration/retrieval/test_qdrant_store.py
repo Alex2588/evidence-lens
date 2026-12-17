@@ -1,10 +1,8 @@
-from unittest.mock import patch
 from uuid import UUID, uuid4, uuid5
 
 import pytest
 from qdrant_client import models
 
-from evidence_lens.config import Settings
 from evidence_lens.models import DocumentChunk, PreparedDocument
 from evidence_lens.retrieval.qdrant_store import QdrantStore
 
@@ -18,17 +16,11 @@ _EMBEDDING_DIMENSIONS = 3
 def store(qdrant_url, qdrant_client):
     collection_name = f"test_{uuid4().hex}"
 
-    settings = Settings(
-        qdrant_url=qdrant_url,
-        qdrant_collection=collection_name,
+    instance = QdrantStore(
+        url=qdrant_url,
+        collection_name=collection_name,
         embedding_dimensions=_EMBEDDING_DIMENSIONS,
     )
-
-    with patch(
-        "evidence_lens.retrieval.qdrant_store.get_settings",
-        return_value=settings,
-    ):
-        instance = QdrantStore()
 
     try:
         instance.initialize_collection()

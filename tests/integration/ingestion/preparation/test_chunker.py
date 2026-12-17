@@ -8,12 +8,20 @@ from evidence_lens.models import DocumentChunk
 
 pytestmark = pytest.mark.integration
 
+_TOKENIZER_NAME = "Qwen/Qwen3-Embedding-4B"
+_MAX_TOKENS = 512
+
 
 @pytest.fixture(scope="module")
 def chunks(sample_pdf: Path) -> list[DocumentChunk]:
     document = DocumentParser().parse(sample_pdf)
 
-    return DocumentChunker().chunk(document, source=sample_pdf.name)
+    chunker = DocumentChunker(
+        tokenizer_name=_TOKENIZER_NAME,
+        max_tokens=_MAX_TOKENS,
+    )
+
+    return chunker.chunk(document, source=sample_pdf.name)
 
 
 def test_chunk_produces_document_chunks(chunks):

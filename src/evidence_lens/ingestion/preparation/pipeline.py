@@ -12,10 +12,15 @@ from evidence_lens.models import PreparedDocument
 
 
 class DocumentPreparationPipeline:
-    def __init__(self) -> None:
-        self._parser = DocumentParser()
-        self._chunker = DocumentChunker()
-        self._cache = DocumentCache()
+    def __init__(
+        self,
+        parser: DocumentParser,
+        chunker: DocumentChunker,
+        cache: DocumentCache,
+    ) -> None:
+        self._parser = parser
+        self._chunker = chunker
+        self._cache = cache
 
     def prepare(self, file_path: Path) -> PreparedDocument:
         self._validate_file(file_path=file_path)
@@ -23,7 +28,13 @@ class DocumentPreparationPipeline:
         content_hash = calculate_document_hash(file_path=file_path)
         document_id = uuid5(NAMESPACE_URL, content_hash)
         source = file_path.name
-        key = generate_cache_key(document_hash=content_hash)
+
+        key = generate_cache_key(
+            document_hash=content_hash,
+            tokenizer=self._chunker.tokenizer_name,
+            max_tokens=self._chunker.max_tokens,
+        )
+
         cached_chunks = self._cache.get(key=key)
 
         if cached_chunks is not None:
@@ -36,9 +47,6 @@ class DocumentPreparationPipeline:
         return PreparedDocument(
             document_id=document_id, content_hash=content_hash, source=source, chunks=chunks
         )
-
-    def close(self) -> None:
-        self._cache.close()
 
     def _validate_file(self, file_path: Path) -> None:
         if not file_path.exists():

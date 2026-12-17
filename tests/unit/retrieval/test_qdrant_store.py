@@ -6,29 +6,62 @@ import pytest
 from qdrant_client import models
 from qdrant_client.http.models import QueryResponse
 
-from evidence_lens.config import Settings
 from evidence_lens.models import DocumentChunk, PreparedDocument, SearchResult
 from evidence_lens.retrieval.qdrant_store import QdrantStore
+
+_MODULE = "evidence_lens.retrieval.qdrant_store"
+_URL = "http://localhost:6333"
+_COLLECTION_NAME = "test_collection"
+_EMBEDDING_DIMENSIONS = 3
 
 
 @pytest.fixture
 def store():
-    settings = Settings(
-        qdrant_collection="test_collection",
-        embedding_dimensions=3,
+    with patch(f"{_MODULE}.QdrantClient", autospec=True) as client_class:
+        instance = QdrantStore(
+            url=_URL,
+            collection_name=_COLLECTION_NAME,
+            embedding_dimensions=_EMBEDDING_DIMENSIONS,
+        )
+        yield instance, client_class.return_value
+
+
+def test_store_uses_supplied_configuration():
+    with patch(f"{_MODULE}.QdrantClient", autospec=True) as client_class:
+        instance = QdrantStore(
+            url="http://localhost:12345",
+            collection_name="custom_collection",
+            embedding_dimensions=4,
+        )
+        client = client_class.return_value
+        client.collection_exists.return_value = False
+
+        instance.initialize_collection()
+
+    client_class.assert_called_once_with(url="http://localhost:12345")
+    client.collection_exists.assert_called_once_with("custom_collection")
+    client.create_collection.assert_called_once_with(
+        collection_name="custom_collection",
+        vectors_config=models.VectorParams(
+            size=4,
+            distance=models.Distance.COSINE,
+        ),
     )
 
+
+@pytest.mark.parametrize("embedding_dimensions", [0, -1, -10])
+def test_store_rejects_invalid_embedding_dimensions(embedding_dimensions):
     with (
-        patch(
-            "evidence_lens.retrieval.qdrant_store.get_settings",
-            return_value=settings,
-        ),
-        patch(
-            "evidence_lens.retrieval.qdrant_store.QdrantClient",
-            autospec=True,
-        ) as client_class,
+        patch(f"{_MODULE}.QdrantClient", autospec=True) as client_class,
+        pytest.raises(ValueError, match="Embedding dimensions must be at least 1"),
     ):
-        yield QdrantStore(), client_class.return_value
+        QdrantStore(
+            url=_URL,
+            collection_name=_COLLECTION_NAME,
+            embedding_dimensions=embedding_dimensions,
+        )
+
+    client_class.assert_not_called()
 
 
 def make_collection(vectors_config):

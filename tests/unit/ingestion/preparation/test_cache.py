@@ -1,27 +1,13 @@
 import hashlib
 from unittest.mock import patch
 
-import pytest
-
-from evidence_lens.config import Settings
 from evidence_lens.ingestion.preparation.cache import (
     calculate_document_hash,
     generate_cache_key,
 )
 
-
-@pytest.fixture
-def settings():
-    settings = Settings(
-        embedding_tokenizer="Qwen/Qwen3-Embedding-4B",
-        chunk_max_tokens=512,
-    )
-
-    with patch(
-        "evidence_lens.ingestion.preparation.cache.get_settings",
-        return_value=settings,
-    ):
-        yield settings
+_TOKENIZER = "test-tokenizer"
+_MAX_TOKENS = 512
 
 
 def test_calculate_document_hash(tmp_path):
@@ -55,43 +41,103 @@ def test_document_hash_changes_with_content(tmp_path):
     assert calculate_document_hash(file_path) != original_hash
 
 
-def test_cache_key_is_deterministic(settings):
-    assert generate_cache_key("hash") == generate_cache_key("hash")
+def test_cache_key_is_deterministic():
+    first = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+    second = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+
+    assert first == second
 
 
-def test_cache_key_changes_with_document_hash(settings):
-    assert generate_cache_key("hash1") != generate_cache_key("hash2")
+def test_cache_key_changes_with_document_hash():
+    first = generate_cache_key(
+        "hash1",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+    second = generate_cache_key(
+        "hash2",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+
+    assert first != second
 
 
-def test_cache_key_changes_with_tokenizer(settings):
-    original_key = generate_cache_key("hash")
+def test_cache_key_changes_with_tokenizer():
+    first = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+    second = generate_cache_key(
+        "hash",
+        tokenizer="another-tokenizer",
+        max_tokens=_MAX_TOKENS,
+    )
 
-    settings.embedding_tokenizer = "another-tokenizer"
-
-    assert generate_cache_key("hash") != original_key
+    assert first != second
 
 
-def test_cache_key_changes_with_chunk_size(settings):
-    original_key = generate_cache_key("hash")
+def test_cache_key_changes_with_chunk_size():
+    first = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
+    second = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=1024,
+    )
 
-    settings.chunk_max_tokens = 1024
-
-    assert generate_cache_key("hash") != original_key
+    assert first != second
 
 
-def test_cache_key_changes_with_preparation_version(settings):
-    original_key = generate_cache_key("hash")
+def test_cache_key_changes_with_preparation_version():
+    first = generate_cache_key(
+        "hash",
+        tokenizer=_TOKENIZER,
+        max_tokens=_MAX_TOKENS,
+    )
 
     with patch(
         "evidence_lens.ingestion.preparation.cache._DOCUMENT_PREPARATION_VERSION",
         new=999,
     ):
-        assert generate_cache_key("hash") != original_key
+        second = generate_cache_key(
+            "hash",
+            tokenizer=_TOKENIZER,
+            max_tokens=_MAX_TOKENS,
+        )
+
+    assert first != second
 
 
-def test_cache_key_is_independent_of_ttl(settings):
-    original_key = generate_cache_key("hash")
+def test_cache_key_preserves_original_format():
+    original_payload = (
+        '{"document_hash": "hash", '
+        '"max_tokens": 512, '
+        '"processing_version": 1, '
+        '"tokenizer": "test-tokenizer"}'
+    )
+    expected = hashlib.sha256(original_payload.encode("utf-8")).hexdigest()
 
-    settings.cache_expire_days += 1
+    with patch(
+        "evidence_lens.ingestion.preparation.cache._DOCUMENT_PREPARATION_VERSION",
+        new=1,
+    ):
+        actual = generate_cache_key(
+            "hash",
+            tokenizer=_TOKENIZER,
+            max_tokens=_MAX_TOKENS,
+        )
 
-    assert generate_cache_key("hash") == original_key
+    assert actual == expected

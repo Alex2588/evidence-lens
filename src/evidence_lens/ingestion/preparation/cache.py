@@ -7,7 +7,6 @@ from pathlib import Path
 from diskcache import Cache
 from pydantic import TypeAdapter, ValidationError
 
-from evidence_lens.config import get_settings
 from evidence_lens.models import DocumentChunk
 
 logger = logging.getLogger(__name__)
@@ -15,11 +14,15 @@ _DOCUMENT_PREPARATION_VERSION = 1
 
 
 class DocumentCache:
-    def __init__(self) -> None:
-        settings = get_settings()
-        self._cache = Cache(directory=settings.cache_dir)
+    def __init__(
+        self,
+        *,
+        cache_dir: Path,
+        expire_days: int,
+    ) -> None:
+        self._cache = Cache(directory=cache_dir)
         self._adapter = TypeAdapter(list[DocumentChunk])
-        self._ttl_seconds = timedelta(days=settings.cache_expire_days).total_seconds()
+        self._ttl_seconds = timedelta(days=expire_days).total_seconds()
 
     def get(self, key: str) -> list[DocumentChunk] | None:
         data = self._cache.get(key)
@@ -47,12 +50,16 @@ def calculate_document_hash(file_path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def generate_cache_key(document_hash: str) -> str:
-    settings = get_settings()
+def generate_cache_key(
+    document_hash: str,
+    *,
+    tokenizer: str,
+    max_tokens: int,
+) -> str:
     payload = {
         "document_hash": document_hash,
-        "tokenizer": settings.embedding_tokenizer,
-        "max_tokens": settings.chunk_max_tokens,
+        "tokenizer": tokenizer,
+        "max_tokens": max_tokens,
         "processing_version": _DOCUMENT_PREPARATION_VERSION,
     }
     serialized = json.dumps(payload, sort_keys=True)
