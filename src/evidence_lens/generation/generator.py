@@ -1,22 +1,42 @@
 from langchain_ollama import ChatOllama
 
-from evidence_lens.config import get_settings
 from evidence_lens.generation.prompts import build_prompt
 from evidence_lens.generation.tokenizer import TokenCounter
 from evidence_lens.models import GeneratedAnswer, RetrievedContext
 
 
 class AnswerGenerator:
-    def __init__(self, token_counter: TokenCounter) -> None:
-        settings = get_settings()
-        self._max_input_tokens = settings.llm_context_window - settings.llm_max_output_tokens
+    def __init__(
+        self,
+        token_counter: TokenCounter,
+        *,
+        model: str,
+        base_url: str,
+        context_window: int,
+        max_output_tokens: int,
+        temperature: float,
+    ) -> None:
+        if context_window <= 0:
+            raise ValueError("Context window must be at least 1")
+
+        if max_output_tokens <= 0:
+            raise ValueError("Maximum output tokens must be at least 1")
+
+        if max_output_tokens >= context_window:
+            raise ValueError("Maximum output tokens must be smaller than the context window")
+
+        if temperature < 0:
+            raise ValueError("Temperature cannot be negative")
+
+        self._max_input_tokens = context_window - max_output_tokens
         self._token_counter = token_counter
+
         llm = ChatOllama(
-            model=settings.llm_model,
-            base_url=settings.ollama_base_url,
-            num_ctx=settings.llm_context_window,
-            num_predict=settings.llm_max_output_tokens,
-            temperature=settings.llm_temperature,
+            model=model,
+            base_url=base_url,
+            num_ctx=context_window,
+            num_predict=max_output_tokens,
+            temperature=temperature,
             reasoning=False,
         )
         self._llm = llm.with_structured_output(
@@ -41,6 +61,7 @@ class AnswerGenerator:
                 f"Prompt exceeds token budget: {prompt_tokens} tokens, "
                 f"maximum {self._max_input_tokens}"
             )
+
         response = self._llm.invoke(messages)
 
         if not isinstance(response, GeneratedAnswer):

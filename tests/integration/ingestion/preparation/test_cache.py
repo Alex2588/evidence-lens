@@ -1,8 +1,5 @@
-from unittest.mock import patch
-
 import pytest
 
-from evidence_lens.config import Settings
 from evidence_lens.ingestion.preparation.cache import DocumentCache
 from evidence_lens.models import DocumentChunk
 
@@ -11,14 +8,14 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def cache(tmp_path):
-    settings = Settings(cache_dir=tmp_path)
+    instance = DocumentCache(
+        cache_dir=tmp_path,
+        expire_days=7,
+    )
 
-    with patch(
-        "evidence_lens.ingestion.preparation.cache.get_settings",
-        return_value=settings,
-    ):
-        instance = DocumentCache()
+    try:
         yield instance
+    finally:
         instance.close()
 
 
@@ -66,29 +63,37 @@ def test_cache_handles_invalid_entry(cache):
     assert "key" not in cache._cache
 
 
-def test_cache_expiration(cache, chunks):
-    cache._ttl_seconds = 0
+def test_cache_expiration(tmp_path, chunks):
+    cache = DocumentCache(
+        cache_dir=tmp_path,
+        expire_days=0,
+    )
 
-    cache.put("key", chunks)
+    try:
+        cache.put("key", chunks)
 
-    assert cache.get("key") is None
+        assert cache.get("key") is None
+    finally:
+        cache.close()
 
 
 def test_cache_persists_across_instances(tmp_path, chunks):
-    settings = Settings(cache_dir=tmp_path)
+    first = DocumentCache(
+        cache_dir=tmp_path,
+        expire_days=7,
+    )
 
-    with patch(
-        "evidence_lens.ingestion.preparation.cache.get_settings",
-        return_value=settings,
-    ):
-        first = DocumentCache()
-        try:
-            first.put("key", chunks)
-        finally:
-            first.close()
+    try:
+        first.put("key", chunks)
+    finally:
+        first.close()
 
-        second = DocumentCache()
-        try:
-            assert second.get("key") == chunks
-        finally:
-            second.close()
+    second = DocumentCache(
+        cache_dir=tmp_path,
+        expire_days=7,
+    )
+
+    try:
+        assert second.get("key") == chunks
+    finally:
+        second.close()

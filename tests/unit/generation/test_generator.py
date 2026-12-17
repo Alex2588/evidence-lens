@@ -5,7 +5,6 @@ import pytest
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from evidence_lens.config import Settings
 from evidence_lens.generation.generator import AnswerGenerator
 from evidence_lens.generation.tokenizer import TokenCounter
 from evidence_lens.models import (
@@ -16,17 +15,18 @@ from evidence_lens.models import (
     SearchResult,
 )
 
+_MODULE = "evidence_lens.generation.generator"
+
 
 @pytest.fixture
-def settings():
-    return Settings(
-        llm_model="test-model",
-        ollama_base_url="http://localhost:11434",
-        llm_context_window=1000,
-        llm_max_output_tokens=200,
-        context_max_tokens=500,
-        llm_temperature=0.0,
-    )
+def generator_config():
+    return {
+        "model": "test-model",
+        "base_url": "http://localhost:11434",
+        "context_window": 1000,
+        "max_output_tokens": 200,
+        "temperature": 0.0,
+    }
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def token_counter():
 
 @pytest.fixture
 def chat_ollama():
-    with patch("evidence_lens.generation.generator.ChatOllama") as mock:
+    with patch(f"{_MODULE}.ChatOllama", autospec=True) as mock:
         yield mock
 
 
@@ -52,12 +52,8 @@ def structured_llm(chat_ollama):
 
 
 @pytest.fixture
-def generator(settings, token_counter, chat_ollama):
-    with patch(
-        "evidence_lens.generation.generator.get_settings",
-        return_value=settings,
-    ):
-        return AnswerGenerator(token_counter=token_counter)
+def generator(generator_config, token_counter, chat_ollama):
+    return AnswerGenerator(token_counter=token_counter, **generator_config)
 
 
 @pytest.fixture
@@ -95,13 +91,15 @@ def generated_answer():
     )
 
 
-def test_generator_initializes_llm_with_configured_settings(generator, settings, chat_ollama):
+def test_generator_initializes_llm_with_supplied_configuration(
+    generator, generator_config, chat_ollama
+):
     chat_ollama.assert_called_once_with(
-        model=settings.llm_model,
-        base_url=settings.ollama_base_url,
-        num_ctx=settings.llm_context_window,
-        num_predict=settings.llm_max_output_tokens,
-        temperature=settings.llm_temperature,
+        model=generator_config["model"],
+        base_url=generator_config["base_url"],
+        num_ctx=generator_config["context_window"],
+        num_predict=generator_config["max_output_tokens"],
+        temperature=generator_config["temperature"],
         reasoning=False,
     )
 
@@ -270,34 +268,54 @@ def test_generate_rejects_unexpected_response_type(generator, context, structure
         )
 
 
-def test_generator_propagates_llm_initialization_error(settings, token_counter, chat_ollama):
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"context_window": 0}, "Context window must be at least 1"),
+        ({"context_window": -1}, "Context window must be at least 1"),
+        ({"max_output_tokens": 0}, "Maximum output tokens must be at least 1"),
+        ({"max_output_tokens": -1}, "Maximum output tokens must be at least 1"),
+        (
+            {"max_output_tokens": 1000},
+            "Maximum output tokens must be smaller than the context window",
+        ),
+        (
+            {"max_output_tokens": 1001},
+            "Maximum output tokens must be smaller than the context window",
+        ),
+        ({"temperature": -0.1}, "Temperature cannot be negative"),
+    ],
+)
+def test_generator_rejects_invalid_configuration(
+    generator_config, token_counter, chat_ollama, overrides, message
+):
+    with pytest.raises(ValueError, match=message):
+        AnswerGenerator(
+            token_counter=token_counter,
+            **(generator_config | overrides),
+        )
+
+    chat_ollama.assert_not_called()
+
+
+def test_generator_propagates_llm_initialization_error(
+    generator_config, token_counter, chat_ollama
+):
     chat_ollama.side_effect = RuntimeError("LLM initialization failed")
 
-    with (
-        patch(
-            "evidence_lens.generation.generator.get_settings",
-            return_value=settings,
-        ),
-        pytest.raises(RuntimeError, match="LLM initialization failed"),
-    ):
-        AnswerGenerator(token_counter=token_counter)
+    with pytest.raises(RuntimeError, match="LLM initialization failed"):
+        AnswerGenerator(token_counter=token_counter, **generator_config)
 
 
 def test_generator_propagates_structured_output_configuration_error(
-    settings, token_counter, chat_ollama
+    generator_config, token_counter, chat_ollama
 ):
     chat_ollama.return_value.with_structured_output.side_effect = ValueError(
         "Structured output configuration failed"
     )
 
-    with (
-        patch(
-            "evidence_lens.generation.generator.get_settings",
-            return_value=settings,
-        ),
-        pytest.raises(ValueError, match="Structured output configuration failed"),
-    ):
-        AnswerGenerator(token_counter=token_counter)
+    with pytest.raises(ValueError, match="Structured output configuration failed"):
+        AnswerGenerator(token_counter=token_counter, **generator_config)
 
 
 def test_generate_propagates_token_counter_error(generator, context, token_counter, structured_llm):

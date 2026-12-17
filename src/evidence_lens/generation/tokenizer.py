@@ -1,13 +1,14 @@
 from langchain_core.messages import BaseMessage, convert_to_openai_messages
 from transformers import AutoTokenizer
 
-from evidence_lens.config import get_settings
-
 
 class TokenCounter:
-    def __init__(self) -> None:
-        settings = get_settings()
-        self._tokenizer = AutoTokenizer.from_pretrained(settings.llm_tokenizer)
+    def __init__(
+        self,
+        *,
+        tokenizer_name: str,
+    ) -> None:
+        self._tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
 
     def count_text(self, text: str) -> int:
         return len(

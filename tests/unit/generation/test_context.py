@@ -1,9 +1,8 @@
-from unittest.mock import call, create_autospec, patch
+from unittest.mock import call, create_autospec
 from uuid import uuid4
 
 import pytest
 
-from evidence_lens.config import Settings
 from evidence_lens.generation.context import (
     ContextBuilder,
     format_context,
@@ -16,6 +15,8 @@ from evidence_lens.models import (
     RetrievedContext,
     SearchResult,
 )
+
+_MAX_TOKENS = 100
 
 
 def make_search_result(
@@ -39,11 +40,6 @@ def make_search_result(
 
 
 @pytest.fixture
-def settings():
-    return Settings(context_max_tokens=100)
-
-
-@pytest.fixture
 def token_counter():
     return create_autospec(
         TokenCounter,
@@ -53,12 +49,22 @@ def token_counter():
 
 
 @pytest.fixture
-def builder(settings, token_counter):
-    with patch(
-        "evidence_lens.generation.context.get_settings",
-        return_value=settings,
-    ):
-        return ContextBuilder(token_counter=token_counter)
+def builder(token_counter):
+    return ContextBuilder(
+        token_counter=token_counter,
+        max_tokens=_MAX_TOKENS,
+    )
+
+
+@pytest.mark.parametrize("max_tokens", [0, -1, -100])
+def test_context_builder_rejects_invalid_token_budget(token_counter, max_tokens):
+    with pytest.raises(ValueError, match="Context token budget must be at least 1"):
+        ContextBuilder(
+            token_counter=token_counter,
+            max_tokens=max_tokens,
+        )
+
+    token_counter.count_text.assert_not_called()
 
 
 def test_build_returns_empty_context_for_empty_results(builder, token_counter):

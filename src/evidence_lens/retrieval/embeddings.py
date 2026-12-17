@@ -2,18 +2,25 @@ from itertools import batched
 
 from langchain_ollama import OllamaEmbeddings
 
-from evidence_lens.config import get_settings
-
 
 class EmbeddingService:
     _QUERY_INSTRUCTION = "Given a question, retrieve relevant passages that answer the question."
 
-    def __init__(self) -> None:
-        settings = get_settings()
+    def __init__(
+        self,
+        *,
+        model: str,
+        base_url: str,
+        batch_size: int,
+    ) -> None:
+        if batch_size <= 0:
+            raise ValueError("Embedding batch size must be at least 1")
+
         self._embeddings = OllamaEmbeddings(
-            model=settings.embedding_model, base_url=settings.ollama_base_url
+            model=model,
+            base_url=base_url,
         )
-        self._batch_size = settings.embedding_batch_size
+        self._batch_size = batch_size
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if any(not text.strip() for text in texts):

@@ -1,9 +1,8 @@
-from unittest.mock import create_autospec, patch
+from unittest.mock import create_autospec
 from uuid import UUID, uuid4
 
 import pytest
 
-from evidence_lens.config import Settings
 from evidence_lens.models import (
     DocumentChunk,
     PreparedDocument,
@@ -28,26 +27,20 @@ _DOCUMENT_IDS = [
 def retriever(qdrant_url, qdrant_client):
     collection_name = f"test_{uuid4().hex}"
 
-    settings = Settings(
-        qdrant_url=qdrant_url,
-        qdrant_collection=collection_name,
+    qdrant_store = QdrantStore(
+        url=qdrant_url,
+        collection_name=collection_name,
         embedding_dimensions=_EMBEDDING_DIMENSIONS,
     )
 
-    with patch(
-        "evidence_lens.retrieval.qdrant_store.get_settings",
-        return_value=settings,
-    ):
-        qdrant_store = QdrantStore()
-
-    embedding_service = create_autospec(
-        EmbeddingService,
-        instance=True,
-        spec_set=True,
-    )
-    embedding_service.embed_query.return_value = [1.0, 0.0, 0.0]
-
     try:
+        embedding_service = create_autospec(
+            EmbeddingService,
+            instance=True,
+            spec_set=True,
+        )
+        embedding_service.embed_query.return_value = [1.0, 0.0, 0.0]
+
         qdrant_store.initialize_collection()
 
         instance = DenseRetriever(

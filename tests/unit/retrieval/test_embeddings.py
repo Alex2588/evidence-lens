@@ -2,22 +2,53 @@ from unittest.mock import call, patch
 
 import pytest
 
-from evidence_lens.config import Settings
 from evidence_lens.retrieval.embeddings import EmbeddingService
+
+_MODULE = "evidence_lens.retrieval.embeddings"
+_MODEL = "test-embedding-model"
+_BASE_URL = "http://localhost:11434"
+_BATCH_SIZE = 2
 
 
 @pytest.fixture
 def service():
-    settings = Settings(embedding_batch_size=2)
+    with patch(f"{_MODULE}.OllamaEmbeddings", autospec=True) as embeddings_class:
+        instance = EmbeddingService(
+            model=_MODEL,
+            base_url=_BASE_URL,
+            batch_size=_BATCH_SIZE,
+        )
 
+        yield instance, embeddings_class.return_value
+
+
+def test_service_initializes_provider_with_supplied_configuration():
+    with patch(f"{_MODULE}.OllamaEmbeddings", autospec=True) as embeddings_class:
+        EmbeddingService(
+            model="custom-embedding-model",
+            base_url="http://localhost:12345",
+            batch_size=4,
+        )
+
+    embeddings_class.assert_called_once_with(
+        model="custom-embedding-model",
+        base_url="http://localhost:12345",
+    )
+
+
+@pytest.mark.parametrize("batch_size", [0, -1, -10])
+def test_service_rejects_invalid_batch_size(batch_size):
     with (
-        patch(
-            "evidence_lens.retrieval.embeddings.get_settings",
-            return_value=settings,
-        ),
-        patch("evidence_lens.retrieval.embeddings.OllamaEmbeddings") as embeddings_class,
+        patch(f"{_MODULE}.OllamaEmbeddings", autospec=True) as embeddings_class,
+        pytest.raises(ValueError, match="Embedding batch size must be at least 1"),
     ):
-        yield EmbeddingService(), embeddings_class.return_value
+        EmbeddingService(
+            model=_MODEL,
+            base_url=_BASE_URL,
+            batch_size=batch_size,
+        )
+
+    embeddings_class.assert_not_called()
 
 
 def test_embed_documents_preserves_order(service):

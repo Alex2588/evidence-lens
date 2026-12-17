@@ -1,9 +1,7 @@
-from unittest.mock import patch
 from uuid import UUID, uuid4, uuid5
 
 import pytest
 
-from evidence_lens.config import Settings
 from evidence_lens.models import (
     DocumentChunk,
     PreparedDocument,
@@ -65,17 +63,11 @@ def documents():
 def retriever(qdrant_url, qdrant_client, documents):
     collection_name = f"test_{uuid4().hex}"
 
-    settings = Settings(
-        qdrant_url=qdrant_url,
-        qdrant_collection=collection_name,
+    qdrant_store = QdrantStore(
+        url=qdrant_url,
+        collection_name=collection_name,
         embedding_dimensions=_EMBEDDING_DIMENSIONS,
     )
-
-    with patch(
-        "evidence_lens.retrieval.qdrant_store.get_settings",
-        return_value=settings,
-    ):
-        qdrant_store = QdrantStore()
 
     try:
         qdrant_store.initialize_collection()

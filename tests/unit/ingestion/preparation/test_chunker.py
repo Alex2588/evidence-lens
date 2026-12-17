@@ -13,15 +13,24 @@ from docling_core.types.doc import (
 from evidence_lens.ingestion.preparation.chunker import DocumentChunker
 from evidence_lens.models import DocumentChunk
 
+_MODULE = "evidence_lens.ingestion.preparation.chunker"
+_TOKENIZER_NAME = "test-tokenizer"
+_MAX_TOKENS = 512
+
 
 @pytest.fixture
 def chunker():
     with (
-        patch("evidence_lens.ingestion.preparation.chunker.AutoTokenizer"),
-        patch("evidence_lens.ingestion.preparation.chunker.HuggingFaceTokenizer"),
-        patch("evidence_lens.ingestion.preparation.chunker.HybridChunker") as chunker_class,
+        patch(f"{_MODULE}.AutoTokenizer"),
+        patch(f"{_MODULE}.HuggingFaceTokenizer"),
+        patch(f"{_MODULE}.HybridChunker") as chunker_class,
     ):
-        yield DocumentChunker(), chunker_class.return_value
+        instance = DocumentChunker(
+            tokenizer_name=_TOKENIZER_NAME,
+            max_tokens=_MAX_TOKENS,
+        )
+
+        yield instance, chunker_class.return_value
 
 
 def make_chunk(
@@ -53,6 +62,37 @@ def make_chunk(
     )
 
 
+def test_chunker_initializes_with_supplied_configuration():
+    with (
+        patch(f"{_MODULE}.AutoTokenizer") as auto_tokenizer,
+        patch(f"{_MODULE}.HuggingFaceTokenizer") as hf_tokenizer,
+        patch(f"{_MODULE}.HybridChunker") as hybrid_chunker,
+    ):
+        DocumentChunker(
+            tokenizer_name="custom-tokenizer",
+            max_tokens=1024,
+        )
+
+    auto_tokenizer.from_pretrained.assert_called_once_with(
+        "custom-tokenizer",
+    )
+    hf_tokenizer.assert_called_once_with(
+        tokenizer=auto_tokenizer.from_pretrained.return_value,
+        max_tokens=1024,
+    )
+    hybrid_chunker.assert_called_once_with(
+        tokenizer=hf_tokenizer.return_value,
+        merge_peers=True,
+    )
+
+
+def test_chunker_exposes_configuration(chunker):
+    service, _ = chunker
+
+    assert service.tokenizer_name == _TOKENIZER_NAME
+    assert service.max_tokens == _MAX_TOKENS
+
+
 def test_chunk_maps_metadata(chunker):
     service, native_chunker = chunker
     document = Mock()
@@ -71,7 +111,7 @@ def test_chunk_maps_metadata(chunker):
     assert result == [
         DocumentChunk(
             text="Recovery target is 15 minutes.",
-            contextualized_text=("Recovery targets\nRecovery target is 15 minutes."),
+            contextualized_text="Recovery targets\nRecovery target is 15 minutes.",
             source="sample.pdf",
             headings=["Recovery targets"],
             page_numbers=[1],

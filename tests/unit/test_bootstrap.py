@@ -10,15 +10,40 @@ _MODULE = "evidence_lens.bootstrap"
 
 
 @pytest.fixture
-def settings():
-    return Settings(hybrid_prefetch_limit=30)
+def settings(tmp_path):
+    return Settings(
+        cache_dir=tmp_path / "cache",
+        cache_expire_days=14,
+        embedding_model="test-embedding-model",
+        embedding_tokenizer="test-embedding-tokenizer",
+        embedding_dimensions=3,
+        embedding_batch_size=16,
+        chunk_max_tokens=256,
+        qdrant_url="http://localhost:12345",
+        qdrant_collection="test_collection",
+        hybrid_prefetch_limit=30,
+        ollama_base_url="http://localhost:12346",
+        llm_model="test-llm-model",
+        llm_tokenizer="test-llm-tokenizer",
+        llm_context_window=4096,
+        llm_max_output_tokens=512,
+        llm_temperature=0.2,
+        context_max_tokens=1024,
+    )
 
 
 @pytest.fixture
 def components(settings):
     with (
-        patch(f"{_MODULE}.get_settings", autospec=True, return_value=settings),
+        patch(
+            f"{_MODULE}.get_settings",
+            autospec=True,
+            return_value=settings,
+        ) as settings_loader,
         patch(f"{_MODULE}.QdrantStore", autospec=True) as qdrant_store,
+        patch(f"{_MODULE}.DocumentParser", autospec=True) as parser,
+        patch(f"{_MODULE}.DocumentChunker", autospec=True) as chunker,
+        patch(f"{_MODULE}.DocumentCache", autospec=True) as cache,
         patch(f"{_MODULE}.DocumentPreparationPipeline", autospec=True) as preparation_pipeline,
         patch(f"{_MODULE}.EmbeddingService", autospec=True) as embedding_service,
         patch(f"{_MODULE}.TokenCounter", autospec=True) as token_counter,
@@ -29,7 +54,11 @@ def components(settings):
         patch(f"{_MODULE}.RAGPipeline", autospec=True) as rag_pipeline,
     ):
         yield SimpleNamespace(
+            settings_loader=settings_loader,
             qdrant_store=qdrant_store,
+            parser=parser,
+            chunker=chunker,
+            cache=cache,
             preparation_pipeline=preparation_pipeline,
             embedding_service=embedding_service,
             token_counter=token_counter,
@@ -48,15 +77,65 @@ def test_bootstrap_returns_application_services(components):
         assert services.rag is components.rag_pipeline.return_value
 
 
-def test_bootstrap_initializes_components_once(components):
+def test_bootstrap_initializes_dependencies_once(components):
     with bootstrap():
-        for constructor in vars(components).values():
-            constructor.assert_called_once()
+        for dependency in vars(components).values():
+            dependency.assert_called_once()
+
+
+def test_bootstrap_configures_qdrant_store(components, settings):
+    with bootstrap():
+        components.qdrant_store.assert_called_once_with(
+            url=settings.qdrant_url,
+            collection_name=settings.qdrant_collection,
+            embedding_dimensions=settings.embedding_dimensions,
+        )
 
 
 def test_bootstrap_initializes_collection(components):
     with bootstrap():
         components.qdrant_store.return_value.initialize_collection.assert_called_once_with()
+
+
+def test_bootstrap_configures_chunker(components, settings):
+    with bootstrap():
+        components.chunker.assert_called_once_with(
+            tokenizer_name=settings.embedding_tokenizer,
+            max_tokens=settings.chunk_max_tokens,
+        )
+
+
+def test_bootstrap_configures_cache(components, settings):
+    with bootstrap():
+        components.cache.assert_called_once_with(
+            cache_dir=settings.cache_dir,
+            expire_days=settings.cache_expire_days,
+        )
+
+
+def test_bootstrap_composes_preparation_pipeline(components):
+    with bootstrap():
+        components.preparation_pipeline.assert_called_once_with(
+            parser=components.parser.return_value,
+            chunker=components.chunker.return_value,
+            cache=components.cache.return_value,
+        )
+
+
+def test_bootstrap_configures_embedding_service(components, settings):
+    with bootstrap():
+        components.embedding_service.assert_called_once_with(
+            model=settings.embedding_model,
+            base_url=settings.ollama_base_url,
+            batch_size=settings.embedding_batch_size,
+        )
+
+
+def test_bootstrap_configures_token_counter(components, settings):
+    with bootstrap():
+        components.token_counter.assert_called_once_with(
+            tokenizer_name=settings.llm_tokenizer,
+        )
 
 
 def test_bootstrap_composes_ingestion_service(components):
@@ -77,15 +156,23 @@ def test_bootstrap_composes_retriever(components, settings):
         )
 
 
-def test_bootstrap_shares_token_counter(components):
+def test_bootstrap_composes_context_builder(components, settings):
     with bootstrap():
-        token_counter = components.token_counter.return_value
-
         components.context_builder.assert_called_once_with(
-            token_counter=token_counter,
+            token_counter=components.token_counter.return_value,
+            max_tokens=settings.context_max_tokens,
         )
+
+
+def test_bootstrap_composes_answer_generator(components, settings):
+    with bootstrap():
         components.answer_generator.assert_called_once_with(
-            token_counter=token_counter,
+            token_counter=components.token_counter.return_value,
+            model=settings.llm_model,
+            base_url=settings.ollama_base_url,
+            context_window=settings.llm_context_window,
+            max_output_tokens=settings.llm_max_output_tokens,
+            temperature=settings.llm_temperature,
         )
 
 
@@ -101,7 +188,7 @@ def test_bootstrap_composes_rag_pipeline(components):
 def test_bootstrap_keeps_resources_open_inside_context(components):
     with bootstrap():
         components.qdrant_store.return_value.close.assert_not_called()
-        components.preparation_pipeline.return_value.close.assert_not_called()
+        components.cache.return_value.close.assert_not_called()
 
 
 def test_bootstrap_closes_resources_on_exit(components):
@@ -109,20 +196,20 @@ def test_bootstrap_closes_resources_on_exit(components):
         pass
 
     components.qdrant_store.return_value.close.assert_called_once_with()
-    components.preparation_pipeline.return_value.close.assert_called_once_with()
+    components.cache.return_value.close.assert_called_once_with()
 
 
 def test_bootstrap_closes_resources_in_reverse_order(components):
     cleanup = Mock()
 
     components.qdrant_store.return_value.close.side_effect = lambda: cleanup("qdrant")
-    components.preparation_pipeline.return_value.close.side_effect = lambda: cleanup("preparation")
+    components.cache.return_value.close.side_effect = lambda: cleanup("cache")
 
     with bootstrap():
         pass
 
     assert [call.args[0] for call in cleanup.call_args_list] == [
-        "preparation",
+        "cache",
         "qdrant",
     ]
 
@@ -133,7 +220,10 @@ def test_bootstrap_handles_qdrant_constructor_failure(components):
     with pytest.raises(RuntimeError, match="Qdrant client initialization failed"), bootstrap():
         pytest.fail("Application must not start")
 
-    components.preparation_pipeline.assert_not_called()
+    components.qdrant_store.return_value.close.assert_not_called()
+    components.parser.assert_not_called()
+    components.chunker.assert_not_called()
+    components.cache.assert_not_called()
 
 
 def test_bootstrap_handles_collection_initialization_failure(components):
@@ -145,27 +235,42 @@ def test_bootstrap_handles_collection_initialization_failure(components):
         pytest.fail("Application must not start")
 
     components.qdrant_store.return_value.close.assert_called_once_with()
-    components.preparation_pipeline.assert_not_called()
+    components.parser.assert_not_called()
+    components.chunker.assert_not_called()
+    components.cache.assert_not_called()
 
 
-def test_bootstrap_handles_preparation_pipeline_failure(components):
-    components.preparation_pipeline.side_effect = RuntimeError(
-        "Preparation pipeline initialization failed"
-    )
+@pytest.mark.parametrize(
+    "component_name",
+    [
+        "parser",
+        "chunker",
+        "cache",
+    ],
+)
+def test_bootstrap_closes_store_when_preparation_dependency_fails(
+    components,
+    component_name,
+):
+    constructor = getattr(components, component_name)
+    constructor.side_effect = RuntimeError("Preparation dependency initialization failed")
 
     with (
-        pytest.raises(RuntimeError, match="Preparation pipeline initialization failed"),
+        pytest.raises(RuntimeError, match="Preparation dependency initialization failed"),
         bootstrap(),
     ):
         pytest.fail("Application must not start")
 
     components.qdrant_store.return_value.close.assert_called_once_with()
+    components.cache.return_value.close.assert_not_called()
+    components.preparation_pipeline.assert_not_called()
     components.embedding_service.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "component_name",
     [
+        "preparation_pipeline",
         "embedding_service",
         "token_counter",
         "retriever",
@@ -186,7 +291,7 @@ def test_bootstrap_closes_resources_on_partial_startup_failure(
         pytest.fail("Application must not start")
 
     components.qdrant_store.return_value.close.assert_called_once_with()
-    components.preparation_pipeline.return_value.close.assert_called_once_with()
+    components.cache.return_value.close.assert_called_once_with()
 
 
 def test_bootstrap_closes_resources_on_application_error(components):
@@ -194,16 +299,14 @@ def test_bootstrap_closes_resources_on_application_error(components):
         raise RuntimeError("Application failed")
 
     components.qdrant_store.return_value.close.assert_called_once_with()
-    components.preparation_pipeline.return_value.close.assert_called_once_with()
+    components.cache.return_value.close.assert_called_once_with()
 
 
 def test_bootstrap_continues_cleanup_when_close_fails(components):
-    components.preparation_pipeline.return_value.close.side_effect = RuntimeError(
-        "Cache cleanup failed"
-    )
+    components.cache.return_value.close.side_effect = RuntimeError("Cache cleanup failed")
 
     with pytest.raises(RuntimeError, match="Cache cleanup failed"), bootstrap():
         pass
 
-    components.preparation_pipeline.return_value.close.assert_called_once_with()
+    components.cache.return_value.close.assert_called_once_with()
     components.qdrant_store.return_value.close.assert_called_once_with()
