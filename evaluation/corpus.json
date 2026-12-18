@@ -1,0 +1,37 @@
+{
+    "name": "aws-reliability",
+    "version": 1,
+    "directory": "data/documents/aws-reliability",
+    "documents": [
+        {
+            "title": "Reliability Pillar",
+            "filename": "reliability-pillar.pdf",
+            "url": "https://docs.aws.amazon.com/pdfs/wellarchitected/latest/reliability-pillar/wellarchitected-reliability-pillar.pdf",
+            "sha256": "2c17a8a188cd5c0f6c9401845ea6e29d4d961a842ba7f15810786203006854fd"
+        },
+        {
+            "title": "Disaster Recovery of Workloads on AWS",
+            "filename": "disaster-recovery-workloads-on-aws.pdf",
+            "url": "https://docs.aws.amazon.com/pdfs/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-workloads-on-aws.pdf",
+            "sha256": "2a179e4a81de46a75e14304926c458347bf8d1e7fcf14421f49b8205c4fbd794"
+        },
+        {
+            "title": "Availability and Beyond",
+            "filename": "availability-and-beyond-improving-resilience.pdf",
+            "url": "https://docs.aws.amazon.com/pdfs/whitepapers/latest/availability-and-beyond-improving-resilience/availability-and-beyond-improving-resilience.pdf",
+            "sha256": "46c0fdf25547328c69b35c5c2e4ad5df2ea5062b21934dc7b892c10b4fca4297"
+        },
+        {
+            "title": "AWS Fault Isolation Boundaries",
+            "filename": "aws-fault-isolation-boundaries.pdf",
+            "url": "https://docs.aws.amazon.com/pdfs/whitepapers/latest/aws-fault-isolation-boundaries/aws-fault-isolation-boundaries.pdf",
+            "sha256": "5dd23aed8e1a59aa5769d460b8d91cd23fe78f2cf660958116d5693c93c18fce"
+        },
+        {
+            "title": "Advanced Multi-AZ Resilience Patterns",
+            "filename": "advanced-multi-az-resilience-patterns.pdf",
+            "url": "https://docs.aws.amazon.com/pdfs/whitepapers/latest/advanced-multi-az-resilience-patterns/advanced-multi-az-resilience-patterns.pdf",
+            "sha256": "62966b3b7f28ccc10de3f15999378c7b9440567309b43b77b8e55b912d7c5de3"
+        }
+    ]
+}
