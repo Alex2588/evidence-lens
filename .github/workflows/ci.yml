@@ -36,7 +36,7 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
-        run: uv sync --locked --dev
+        run: uv sync --locked --dev --group evaluation
 
       - name: Run linting
         run: uv run --no-sync ruff check .
@@ -67,7 +67,7 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
-        run: uv sync --locked --dev
+        run: uv sync --locked --dev --group evaluation
 
       - name: Run unit tests
         run: uv run --no-sync pytest tests/unit -v
