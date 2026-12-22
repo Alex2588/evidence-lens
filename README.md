@@ -242,6 +242,45 @@ evidence-lens/
 
 New retrieval and generation techniques will be introduced after establishing a measurable baseline.
 
+
+## Retrieval Evaluation
+
+EvidenceLens uses a versioned golden dataset based on five AWS reliability whitepapers, comprising 100 evaluation samples split into 70 development and 30 held-out test samples.
+
+### Initial Retrieval Baseline
+
+Configuration:
+- Corpus: AWS Reliability v1 (901 chunks)
+- Chunking: Docling HybridChunker, 512 tokens
+- Embedding model: Qwen3-Embedding-4B
+- Retrieval: Dense + BM25 with Reciprocal Rank Fusion
+- Prefetch limit: 20
+- Top K: 5
+- Reranking: None
+- Evaluation split: development
+- Evaluated samples: 61 of 70
+
+| Metric | Baseline |
+|---|---:|
+| Page Precision@5 | 0.1943 |
+| Page Recall@5 | 0.8716 |
+| MRR@5 | 0.7855 |
+| Mean retrieval latency | 86.33 ms |
+| P50 retrieval latency | 68.19 ms |
+| P95 retrieval latency | 75.89 ms |
+
+Page-based metrics measure reference-page matching rather than semantic relevance. Latency measurements include the initial request, which may incur warm-up overhead.
+
+### Running Retrieval Evaluation
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_retrieval \
+  --k 5 \
+  --output data/evaluation/baseline-hybrid-k5.json
+```
+
+The development dataset is used for iterative optimization. The held-out test dataset is reserved for independent evaluation of selected configurations.
+
 ## License
 
 See [LICENSE](LICENSE) for the application source code license. The AWS documents are external source material and retain their own licensing and attribution requirements.
