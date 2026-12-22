@@ -14,6 +14,7 @@ from evidence_lens.ingestion.service import DocumentIngestionService
 from evidence_lens.pipeline import RAGPipeline
 from evidence_lens.retrieval.embeddings import EmbeddingService
 from evidence_lens.retrieval.hybrid import HybridRetriever
+from evidence_lens.retrieval.protocols import Retriever
 from evidence_lens.retrieval.qdrant_store import QdrantStore
 
 
@@ -21,6 +22,7 @@ from evidence_lens.retrieval.qdrant_store import QdrantStore
 class ApplicationServices:
     ingestion: DocumentIngestionService
     rag: RAGPipeline
+    retriever: Retriever
 
 
 @contextmanager
@@ -100,4 +102,5 @@ def bootstrap() -> Generator[ApplicationServices, None, None]:
         yield ApplicationServices(
             ingestion=ingestion_service,
             rag=rag_pipeline,
+            retriever=retriever,
         )

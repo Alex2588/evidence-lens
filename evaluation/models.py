@@ -50,3 +50,26 @@ class EvaluationSample(BaseModel):
                 "Only UNANSWERABLE and ADVERSARIAL samples may have reference_answer=None"
             )
         return self
+
+
+class RetrievalEvaluationResult(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    sample_id: str = Field(min_length=1)
+    category: QuestionCategory
+    page_precision: float = Field(ge=0.0, le=1.0)
+    page_recall: float = Field(ge=0.0, le=1.0)
+    reciprocal_rank: float = Field(ge=0.0, le=1.0)
+    retrieval_duration_seconds: float = Field(ge=0.0)
+
+
+class RetrievalEvaluationSummary(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    sample_count: PositiveInt
+    mean_page_precision: float = Field(ge=0.0, le=1.0)
+    mean_page_recall: float = Field(ge=0.0, le=1.0)
+    mean_reciprocal_rank: float = Field(ge=0.0, le=1.0)
+    mean_retrieval_duration_seconds: float = Field(ge=0.0)
+    p50_retrieval_duration_seconds: float = Field(ge=0.0)
+    p95_retrieval_duration_seconds: float = Field(ge=0.0)

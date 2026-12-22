@@ -75,6 +75,7 @@ def test_bootstrap_returns_application_services(components):
         assert isinstance(services, ApplicationServices)
         assert services.ingestion is components.ingestion_service.return_value
         assert services.rag is components.rag_pipeline.return_value
+        assert services.retriever is components.retriever.return_value
 
 
 def test_bootstrap_initializes_dependencies_once(components):
