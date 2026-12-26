@@ -1,72 +1,94 @@
 {
     "dataset": "evaluation/datasets/aws-reliability/v1/dev.jsonl",
     "k": 5,
+    "semantic_evaluation": true,
+    "evaluator": {
+        "judge_model": "qwen3:30b-a3b",
+        "judge_base_url": "http://localhost:11434",
+        "judge_temperature": 0.0,
+        "judge_context_window": 32768,
+        "judge_max_output_tokens": 4096
+    },
     "total_samples": 70,
     "evaluated_samples": 61,
     "skipped_samples": 9,
     "overall": {
         "sample_count": 61,
-        "mean_page_precision": 0.19430901521065455,
+        "mean_page_precision": 0.19495304331369906,
         "mean_page_recall": 0.8715846994535519,
-        "mean_reciprocal_rank": 0.7855191256830601,
-        "mean_retrieval_duration_seconds": 0.08632973573727869,
-        "p50_retrieval_duration_seconds": 0.06819291698047891,
-        "p95_retrieval_duration_seconds": 0.07589012500829995
+        "mean_reciprocal_rank": 0.7800546448087432,
+        "mean_retrieval_duration_seconds": 0.11493990370516138,
+        "p50_retrieval_duration_seconds": 0.09291674999985844,
+        "p95_retrieval_duration_seconds": 0.10410950000004959,
+        "mean_context_precision": 0.8933743169096214,
+        "mean_context_recall": 0.9781420765027322
     },
     "by_category": {
         "factual": {
             "sample_count": 17,
-            "mean_page_precision": 0.17836134453781513,
+            "mean_page_precision": 0.18067226890756302,
             "mean_page_recall": 0.9411764705882353,
-            "mean_reciprocal_rank": 0.7549019607843137,
-            "mean_retrieval_duration_seconds": 0.13163013740182472,
-            "p50_retrieval_duration_seconds": 0.06701616698410362,
-            "p95_retrieval_duration_seconds": 0.2901939583825879
+            "mean_reciprocal_rank": 0.7352941176470589,
+            "mean_retrieval_duration_seconds": 0.16692614947062204,
+            "p50_retrieval_duration_seconds": 0.09236337500260561,
+            "p95_retrieval_duration_seconds": 0.35064895839896054,
+            "mean_context_precision": 0.8710784313274387,
+            "mean_context_recall": 1.0
         },
         "semantic": {
             "sample_count": 14,
             "mean_page_precision": 0.14203514739229026,
             "mean_page_recall": 0.9285714285714286,
             "mean_reciprocal_rank": 0.8571428571428571,
-            "mean_retrieval_duration_seconds": 0.06947848822788469,
-            "p50_retrieval_duration_seconds": 0.06793729201308452,
-            "p95_retrieval_duration_seconds": 0.0766106915747514
+            "mean_retrieval_duration_seconds": 0.09404691957154553,
+            "p50_retrieval_duration_seconds": 0.09276393750042189,
+            "p95_retrieval_duration_seconds": 0.10166929144952519,
+            "mean_context_precision": 0.8998015872782655,
+            "mean_context_recall": 1.0
         },
         "intra_document": {
             "sample_count": 10,
             "mean_page_precision": 0.29369047619047617,
             "mean_page_recall": 0.8666666666666667,
             "mean_reciprocal_rank": 0.8833333333333333,
-            "mean_retrieval_duration_seconds": 0.06924196649342776,
-            "p50_retrieval_duration_seconds": 0.068571770505514,
-            "p95_retrieval_duration_seconds": 0.0729216271371115
+            "mean_retrieval_duration_seconds": 0.09392805010011215,
+            "p50_retrieval_duration_seconds": 0.09405714549939148,
+            "p95_retrieval_duration_seconds": 0.09774758140038102,
+            "mean_context_precision": 0.9434722222009642,
+            "mean_context_recall": 0.95
         },
         "cross_document": {
             "sample_count": 10,
             "mean_page_precision": 0.21306277056277056,
             "mean_page_recall": 0.75,
             "mean_reciprocal_rank": 0.675,
-            "mean_retrieval_duration_seconds": 0.06795997919980437,
-            "p50_retrieval_duration_seconds": 0.0681417714804411,
-            "p95_retrieval_duration_seconds": 0.06926617880235426
+            "mean_retrieval_duration_seconds": 0.09306815010113496,
+            "p50_retrieval_duration_seconds": 0.09296495850139763,
+            "p95_retrieval_duration_seconds": 0.09650616280168833,
+            "mean_context_precision": 0.8666666666428611,
+            "mean_context_recall": 0.9666666666666667
         },
         "comparative": {
             "sample_count": 7,
             "mean_page_precision": 0.2316893424036281,
             "mean_page_recall": 1.0,
             "mean_reciprocal_rank": 0.9285714285714286,
-            "mean_retrieval_duration_seconds": 0.06794366685374241,
-            "p50_retrieval_duration_seconds": 0.06819291698047891,
-            "p95_retrieval_duration_seconds": 0.06945682500372641
+            "mean_retrieval_duration_seconds": 0.10134542857174113,
+            "p50_retrieval_duration_seconds": 0.09092066700031864,
+            "p95_retrieval_duration_seconds": 0.14082923310124898,
+            "mean_context_precision": 0.8698412698077116,
+            "mean_context_recall": 1.0
         },
         "adversarial": {
             "sample_count": 3,
             "mean_page_precision": 0.047619047619047616,
             "mean_page_recall": 0.3333333333333333,
             "mean_reciprocal_rank": 0.3333333333333333,
-            "mean_retrieval_duration_seconds": 0.06935919468135883,
-            "p50_retrieval_duration_seconds": 0.06931004201760516,
-            "p95_retrieval_duration_seconds": 0.07031725451233797
+            "mean_retrieval_duration_seconds": 0.09251756966599108,
+            "p50_retrieval_duration_seconds": 0.09293604199774563,
+            "p95_retrieval_duration_seconds": 0.09353345389863535,
+            "mean_context_precision": 0.9666666666441667,
+            "mean_context_recall": 0.8333333333333334
         }
     },
     "results": [
@@ -75,8 +97,10 @@
             "category": "factual",
             "page_precision": 0.25,
             "page_recall": 1.0,
-            "reciprocal_rank": 0.3333333333333333,
-            "retrieval_duration_seconds": 1.1364957920159213
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 1.33538179199968,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q002",
@@ -84,7 +108,9 @@
             "page_precision": 0.2,
             "page_recall": 1.0,
             "reciprocal_rank": 0.25,
-            "retrieval_duration_seconds": 0.07861849997425452
+            "retrieval_duration_seconds": 0.10446574999878067,
+            "context_precision": 0.7499999999625,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q003",
@@ -92,7 +118,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 0.25,
-            "retrieval_duration_seconds": 0.07589012500829995
+            "retrieval_duration_seconds": 0.09799500000008265,
+            "context_precision": 0.249999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q004",
@@ -100,7 +128,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0748619589721784
+            "retrieval_duration_seconds": 0.0973910419997992,
+            "context_precision": 0.8874999999778125,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q005",
@@ -108,7 +138,9 @@
             "page_precision": 0.2857142857142857,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.07307229097932577
+            "retrieval_duration_seconds": 0.09848799999963376,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q006",
@@ -116,7 +148,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.07588800002122298
+            "retrieval_duration_seconds": 0.10410950000004959,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q007",
@@ -124,7 +158,9 @@
             "page_precision": 0.0,
             "page_recall": 0.0,
             "reciprocal_rank": 0.0,
-            "retrieval_duration_seconds": 0.07795283303130418
+            "retrieval_duration_seconds": 0.09714208399964264,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q008",
@@ -132,7 +168,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.07128512504277751
+            "retrieval_duration_seconds": 0.09576695800024027,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q009",
@@ -140,7 +178,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0725574170355685
+            "retrieval_duration_seconds": 0.10035533299924282,
+            "context_precision": 0.699999999965,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q010",
@@ -148,7 +188,9 @@
             "page_precision": 0.125,
             "page_recall": 0.5,
             "reciprocal_rank": 0.3333333333333333,
-            "retrieval_duration_seconds": 0.07325295900227502
+            "retrieval_duration_seconds": 0.0976327919997857,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q011",
@@ -156,7 +198,9 @@
             "page_precision": 0.25,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.07251666596857831
+            "retrieval_duration_seconds": 0.09784150000086811,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q012",
@@ -164,7 +208,9 @@
             "page_precision": 0.4,
             "page_recall": 0.6666666666666666,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.07177449995651841
+            "retrieval_duration_seconds": 0.0940653329998895,
+            "context_precision": 0.99999999998,
+            "context_recall": 0.5
         },
         {
             "sample_id": "q013",
@@ -172,7 +218,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 0.5,
             "reciprocal_rank": 0.3333333333333333,
-            "retrieval_duration_seconds": 0.06696183304302394
+            "retrieval_duration_seconds": 0.09415358400110563,
+            "context_precision": 0.94999999997625,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q014",
@@ -180,7 +228,9 @@
             "page_precision": 0.18181818181818182,
             "page_recall": 1.0,
             "reciprocal_rank": 0.3333333333333333,
-            "retrieval_duration_seconds": 0.06901633297093213
+            "retrieval_duration_seconds": 0.09351520800191793,
+            "context_precision": 0.8041666666465626,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q015",
@@ -188,7 +238,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 0.5,
             "reciprocal_rank": 0.3333333333333333,
-            "retrieval_duration_seconds": 0.0688945830333978
+            "retrieval_duration_seconds": 0.09843100000216509,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q016",
@@ -196,7 +248,9 @@
             "page_precision": 0.1111111111111111,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.06850083300378174
+            "retrieval_duration_seconds": 0.09037337499830755,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q017",
@@ -204,7 +258,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06982350000180304
+            "retrieval_duration_seconds": 0.09077004099890473,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q020",
@@ -212,7 +268,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.07042916701175272
+            "retrieval_duration_seconds": 0.09101683400149341,
+            "context_precision": 0.94999999997625,
+            "context_recall": 0.5
         },
         {
             "sample_id": "q021",
@@ -220,7 +278,9 @@
             "page_precision": 0.2,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06874199997400865
+            "retrieval_duration_seconds": 0.09123104099853663,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q022",
@@ -228,7 +288,9 @@
             "page_precision": 0.0,
             "page_recall": 0.0,
             "reciprocal_rank": 0.0,
-            "retrieval_duration_seconds": 0.06547433399828151
+            "retrieval_duration_seconds": 0.09112829200239503,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q023",
@@ -236,7 +298,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06512670801021159
+            "retrieval_duration_seconds": 0.09185812500072643,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q024",
@@ -244,7 +308,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06701616698410362
+            "retrieval_duration_seconds": 0.0933071250001376,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q025",
@@ -252,7 +318,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.06664087501121685
+            "retrieval_duration_seconds": 0.09154833300272003,
+            "context_precision": 0.5333333333155555,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q026",
@@ -260,15 +328,19 @@
             "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0693102499935776
+            "retrieval_duration_seconds": 0.09291674999985844,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q027",
             "category": "factual",
-            "page_precision": 0.14285714285714285,
+            "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06812883296515793
+            "retrieval_duration_seconds": 0.09354812499805121,
+            "context_precision": 0.8874999999778125,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q028",
@@ -276,7 +348,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.06566412496613339
+            "retrieval_duration_seconds": 0.09236337500260561,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q029",
@@ -284,15 +358,19 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06642625003587455
+            "retrieval_duration_seconds": 0.09045633399728104,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q030",
             "category": "factual",
-            "page_precision": 0.14285714285714285,
+            "page_precision": 0.2,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06652445899089798
+            "retrieval_duration_seconds": 0.09211470800073585,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q031",
@@ -300,15 +378,19 @@
             "page_precision": 0.2,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06428495899308473
+            "retrieval_duration_seconds": 0.09158091599965701,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q032",
             "category": "factual",
             "page_precision": 0.2,
             "page_recall": 1.0,
-            "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06543470895849168
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.0919698329998937,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q033",
@@ -316,23 +398,29 @@
             "page_precision": 0.25,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06686937500489876
+            "retrieval_duration_seconds": 0.09256666700093774,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q034",
             "category": "semantic",
             "page_precision": 0.2,
             "page_recall": 1.0,
-            "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.06812204199377447
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09220912499949918,
+            "context_precision": 0.8041666666465626,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q035",
             "category": "semantic",
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
-            "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06633454200346023
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09296120799990604,
+            "context_precision": 0.5333333333155555,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q036",
@@ -340,7 +428,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0675020840135403
+            "retrieval_duration_seconds": 0.09103295800014166,
+            "context_precision": 0.7555555555303703,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q037",
@@ -348,7 +438,9 @@
             "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06812866602558643
+            "retrieval_duration_seconds": 0.08995508299994981,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q038",
@@ -356,7 +448,9 @@
             "page_precision": 0.1,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0682024999987334
+            "retrieval_duration_seconds": 0.09297945800062735,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q039",
@@ -364,7 +458,9 @@
             "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06727437500376254
+            "retrieval_duration_seconds": 0.09079616700182669,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q040",
@@ -372,7 +468,9 @@
             "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06775254203239456
+            "retrieval_duration_seconds": 0.09231112500128802,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q041",
@@ -380,7 +478,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06762408395297825
+            "retrieval_duration_seconds": 0.0931460829997377,
+            "context_precision": 0.8041666666465626,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q042",
@@ -388,7 +488,9 @@
             "page_precision": 0.1111111111111111,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06720525003038347
+            "retrieval_duration_seconds": 0.09132512499854784,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q043",
@@ -396,7 +498,9 @@
             "page_precision": 0.4,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06863220798550174
+            "retrieval_duration_seconds": 0.09410708400173462,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q044",
@@ -404,7 +508,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06875145802041516
+            "retrieval_duration_seconds": 0.09045262500148965,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q045",
@@ -412,7 +518,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06770562496967614
+            "retrieval_duration_seconds": 0.09120570799859706,
+            "context_precision": 0.6791666666496875,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q046",
@@ -420,7 +528,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06654904101742432
+            "retrieval_duration_seconds": 0.09201554199898965,
+            "context_precision": 0.94999999997625,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q047",
@@ -428,7 +538,9 @@
             "page_precision": 0.2857142857142857,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06847212498541921
+            "retrieval_duration_seconds": 0.09437895899827708,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q048",
@@ -436,7 +548,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 0.5,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06851133302552626
+            "retrieval_duration_seconds": 0.09353200000259676,
+            "context_precision": 0.8055555555287036,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q049",
@@ -444,7 +558,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06625375000294298
+            "retrieval_duration_seconds": 0.09404895799889346,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q050",
@@ -452,7 +568,9 @@
             "page_precision": 0.16666666666666666,
             "page_recall": 0.5,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06856970896478742
+            "retrieval_duration_seconds": 0.09269925000262447,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q051",
@@ -460,7 +578,9 @@
             "page_precision": 0.4,
             "page_recall": 1.0,
             "reciprocal_rank": 0.5,
-            "retrieval_duration_seconds": 0.06711524998536333
+            "retrieval_duration_seconds": 0.0911824169997999,
+            "context_precision": 0.6791666666496875,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q052",
@@ -468,7 +588,9 @@
             "page_precision": 0.2857142857142857,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06934579100925475
+            "retrieval_duration_seconds": 0.09377474999928381,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q053",
@@ -476,7 +598,9 @@
             "page_precision": 0.2,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06916887499392033
+            "retrieval_duration_seconds": 0.09107600000061211,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q054",
@@ -484,7 +608,9 @@
             "page_precision": 0.125,
             "page_recall": 0.5,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06605704198591411
+            "retrieval_duration_seconds": 0.091076750002685,
+            "context_precision": 0.8666666666377778,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q055",
@@ -492,7 +618,9 @@
             "page_precision": 0.2,
             "page_recall": 0.5,
             "reciprocal_rank": 0.25,
-            "retrieval_duration_seconds": 0.06675654201535508
+            "retrieval_duration_seconds": 0.0932306670001708,
+            "context_precision": 0.36666666664833336,
+            "context_recall": 0.6666666666666666
         },
         {
             "sample_id": "q056",
@@ -500,7 +628,9 @@
             "page_precision": 0.2857142857142857,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06771383399609476
+            "retrieval_duration_seconds": 0.09154187500098487,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q057",
@@ -508,7 +638,9 @@
             "page_precision": 0.3333333333333333,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.0678044170490466
+            "retrieval_duration_seconds": 0.09015458400244825,
+            "context_precision": 0.7499999999625,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q058",
@@ -516,7 +648,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06860125000821427
+            "retrieval_duration_seconds": 0.09272100000089267,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q059",
@@ -524,7 +658,9 @@
             "page_precision": 0.6,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06570879195351154
+            "retrieval_duration_seconds": 0.1612143330021354,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q060",
@@ -532,7 +668,9 @@
             "page_precision": 0.14285714285714285,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06697395897936076
+            "retrieval_duration_seconds": 0.09092066700031864,
+            "context_precision": 0.7555555555303703,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q061",
@@ -540,7 +678,9 @@
             "page_precision": 0.125,
             "page_recall": 1.0,
             "reciprocal_rank": 1.0,
-            "retrieval_duration_seconds": 0.06819291698047891
+            "retrieval_duration_seconds": 0.09326399999918067,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q068",
@@ -548,7 +688,9 @@
             "page_precision": 0.0,
             "page_recall": 0.0,
             "reciprocal_rank": 0.0,
-            "retrieval_duration_seconds": 0.06833837501471862
+            "retrieval_duration_seconds": 0.09293604199774563,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
         },
         {
             "sample_id": "q069",
@@ -556,7 +698,9 @@
             "page_precision": 0.0,
             "page_recall": 0.0,
             "reciprocal_rank": 0.0,
-            "retrieval_duration_seconds": 0.06931004201760516
+            "retrieval_duration_seconds": 0.0935998329987342,
+            "context_precision": 0.94999999997625,
+            "context_recall": 1.0
         }
     ]
 }

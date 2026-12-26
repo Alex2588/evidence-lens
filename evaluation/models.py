@@ -61,6 +61,8 @@ class RetrievalEvaluationResult(BaseModel):
     page_recall: float = Field(ge=0.0, le=1.0)
     reciprocal_rank: float = Field(ge=0.0, le=1.0)
     retrieval_duration_seconds: float = Field(ge=0.0)
+    context_precision: float | None = Field(default=None, ge=0.0, le=1.0)
+    context_recall: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class RetrievalEvaluationSummary(BaseModel):
@@ -73,3 +75,5 @@ class RetrievalEvaluationSummary(BaseModel):
     mean_retrieval_duration_seconds: float = Field(ge=0.0)
     p50_retrieval_duration_seconds: float = Field(ge=0.0)
     p95_retrieval_duration_seconds: float = Field(ge=0.0)
+    mean_context_precision: float | None = Field(default=None, ge=0.0, le=1.0)
+    mean_context_recall: float | None = Field(default=None, ge=0.0, le=1.0)
