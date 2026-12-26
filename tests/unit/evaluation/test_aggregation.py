@@ -18,6 +18,8 @@ def make_result(
     recall: float = 0.5,
     reciprocal_rank: float = 1.0,
     duration: float = 0.2,
+    context_precision: float | None = None,
+    context_recall: float | None = None,
 ) -> RetrievalEvaluationResult:
     return RetrievalEvaluationResult(
         sample_id=sample_id,
@@ -26,6 +28,8 @@ def make_result(
         page_recall=recall,
         reciprocal_rank=reciprocal_rank,
         retrieval_duration_seconds=duration,
+        context_precision=context_precision,
+        context_recall=context_recall,
     )
 
 
@@ -90,6 +94,8 @@ def test_summarize_retrieval_results_handles_single_result():
         mean_retrieval_duration_seconds=0.25,
         p50_retrieval_duration_seconds=0.25,
         p95_retrieval_duration_seconds=0.25,
+        mean_context_precision=None,
+        mean_context_recall=None,
     )
 
 
@@ -158,6 +164,150 @@ def test_summarize_retrieval_results_does_not_modify_input(results):
     assert results == original
 
 
+def test_summarize_retrieval_results_preserves_missing_semantic_scores(
+    results,
+):
+    summary = summarize_retrieval_results(results)
+
+    assert summary.mean_context_precision is None
+    assert summary.mean_context_recall is None
+
+
+def test_summarize_retrieval_results_calculates_mean_semantic_scores():
+    results = [
+        make_result(
+            sample_id="q001",
+            context_precision=0.8,
+            context_recall=1.0,
+        ),
+        make_result(
+            sample_id="q002",
+            context_precision=0.4,
+            context_recall=0.5,
+        ),
+    ]
+
+    summary = summarize_retrieval_results(results)
+
+    assert summary.mean_context_precision == pytest.approx(0.6)
+    assert summary.mean_context_recall == pytest.approx(0.75)
+
+
+def test_summarize_retrieval_results_handles_single_semantic_result():
+    result = make_result(
+        context_precision=0.8,
+        context_recall=0.6,
+    )
+
+    summary = summarize_retrieval_results([result])
+
+    assert summary.mean_context_precision == pytest.approx(0.8)
+    assert summary.mean_context_recall == pytest.approx(0.6)
+
+
+def test_summarize_retrieval_results_preserves_zero_semantic_scores():
+    results = [
+        make_result(
+            sample_id="q001",
+            context_precision=0.0,
+            context_recall=0.0,
+        ),
+        make_result(
+            sample_id="q002",
+            context_precision=0.0,
+            context_recall=0.0,
+        ),
+    ]
+
+    summary = summarize_retrieval_results(results)
+
+    assert summary.mean_context_precision == 0.0
+    assert summary.mean_context_recall == 0.0
+
+
+def test_summarize_retrieval_results_includes_zero_semantic_scores_in_mean():
+    results = [
+        make_result(
+            sample_id="q001",
+            context_precision=0.0,
+            context_recall=0.0,
+        ),
+        make_result(
+            sample_id="q002",
+            context_precision=1.0,
+            context_recall=0.8,
+        ),
+    ]
+
+    summary = summarize_retrieval_results(results)
+
+    assert summary.mean_context_precision == pytest.approx(0.5)
+    assert summary.mean_context_recall == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize(
+    ("context_precision", "context_recall"),
+    [
+        (None, None),
+        (0.5, None),
+        (None, 0.5),
+    ],
+    ids=[
+        "missing-both",
+        "missing-recall",
+        "missing-precision",
+    ],
+)
+def test_summarize_retrieval_results_rejects_partial_semantic_results(
+    context_precision,
+    context_recall,
+):
+    results = [
+        make_result(
+            sample_id="q001",
+            context_precision=0.8,
+            context_recall=1.0,
+        ),
+        make_result(
+            sample_id="q002",
+            context_precision=context_precision,
+            context_recall=context_recall,
+        ),
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Inconsistent semantic evaluation results",
+    ):
+        summarize_retrieval_results(results)
+
+
+@pytest.mark.parametrize(
+    ("context_precision", "context_recall"),
+    [
+        (0.5, None),
+        (None, 0.5),
+    ],
+    ids=["precision-only", "recall-only"],
+)
+def test_summarize_retrieval_results_rejects_incomplete_semantic_metrics(
+    context_precision,
+    context_recall,
+):
+    results = [
+        make_result(
+            context_precision=context_precision,
+            context_recall=context_recall,
+        )
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Inconsistent semantic evaluation results",
+    ):
+        summarize_retrieval_results(results)
+
+
 def test_summarize_retrieval_results_by_category(results):
     summaries = summarize_retrieval_results_by_category(results)
 
@@ -216,3 +366,47 @@ def test_summarize_by_category_does_not_modify_input(results):
     summarize_retrieval_results_by_category(results)
 
     assert results == original
+
+
+def test_summarize_by_category_aggregates_semantic_scores():
+    results = [
+        make_result(
+            sample_id="q001",
+            category=QuestionCategory.FACTUAL,
+            context_precision=0.8,
+            context_recall=1.0,
+        ),
+        make_result(
+            sample_id="q002",
+            category=QuestionCategory.FACTUAL,
+            context_precision=0.6,
+            context_recall=0.8,
+        ),
+        make_result(
+            sample_id="q003",
+            category=QuestionCategory.SEMANTIC,
+            context_precision=0.4,
+            context_recall=0.6,
+        ),
+    ]
+
+    summaries = summarize_retrieval_results_by_category(results)
+
+    factual = summaries[QuestionCategory.FACTUAL]
+    semantic = summaries[QuestionCategory.SEMANTIC]
+
+    assert factual.sample_count == 2
+    assert factual.mean_context_precision == pytest.approx(0.7)
+    assert factual.mean_context_recall == pytest.approx(0.9)
+
+    assert semantic.sample_count == 1
+    assert semantic.mean_context_precision == pytest.approx(0.4)
+    assert semantic.mean_context_recall == pytest.approx(0.6)
+
+
+def test_summarize_by_category_preserves_missing_semantic_scores(results):
+    summaries = summarize_retrieval_results_by_category(results)
+
+    for summary in summaries.values():
+        assert summary.mean_context_precision is None
+        assert summary.mean_context_recall is None

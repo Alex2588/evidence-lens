@@ -1,13 +1,16 @@
 import argparse
 import asyncio
 import json
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 from evaluation.aggregation import (
     summarize_retrieval_results,
     summarize_retrieval_results_by_category,
 )
+from evaluation.config import EvaluationSettings
 from evaluation.dataset import load_dataset
+from evaluation.llm import initialize_evaluator_llm
 from evaluation.runner import evaluate_retrieval_dataset
 from evidence_lens.bootstrap import bootstrap
 from evidence_lens.models import RetrievalOptions
@@ -18,24 +21,16 @@ _DEFAULT_DATASET = _PROJECT_ROOT / "evaluation/datasets/aws-reliability/v1/dev.j
 
 async def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Evaluate retrieval quality against a reference dataset",
+        description="Evaluate retrieval quality against a reference dataset"
     )
+    parser.add_argument("--dataset", type=Path, default=_DEFAULT_DATASET)
+    parser.add_argument("--k", type=int, default=5)
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument(
-        "--dataset",
-        type=Path,
-        default=_DEFAULT_DATASET,
+        "--semantic",
+        action="store_true",
+        help="Include LLM-based Context Precision and Context Recall",
     )
-    parser.add_argument(
-        "--k",
-        type=int,
-        default=5,
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-    )
-
     args = parser.parse_args()
 
     if args.k < 1:
@@ -47,15 +42,31 @@ async def main() -> None:
     if not any(sample.reference_evidence for sample in samples):
         raise ValueError("Dataset contains no samples eligible for retrieval evaluation")
 
+    judge_settings = EvaluationSettings() if args.semantic else None
+
     print(f"Dataset: {args.dataset}")
     print(f"Total samples: {len(samples)}")
     print(f"Retrieval limit: {args.k}")
+    print(f"Semantic evaluation: {args.semantic}")
 
-    with bootstrap() as services:
+    if judge_settings is not None:
+        print(f"Evaluator model: {judge_settings.judge_model}")
+
+    async with AsyncExitStack() as stack:
+        services = stack.enter_context(bootstrap())
+
+        evaluator_llm = None
+
+        if judge_settings is not None:
+            evaluator_llm = await stack.enter_async_context(
+                initialize_evaluator_llm(settings=judge_settings)
+            )
+
         results = await evaluate_retrieval_dataset(
             samples=samples,
             retriever=services.retriever,
             options=options,
+            evaluator_llm=evaluator_llm,
         )
 
     overall = summarize_retrieval_results(results)
@@ -64,6 +75,10 @@ async def main() -> None:
     report = {
         "dataset": str(args.dataset),
         "k": args.k,
+        "semantic_evaluation": args.semantic,
+        "evaluator": (
+            judge_settings.model_dump(mode="json") if judge_settings is not None else None
+        ),
         "total_samples": len(samples),
         "evaluated_samples": len(results),
         "skipped_samples": len(samples) - len(results),

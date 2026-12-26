@@ -1,5 +1,7 @@
 from ragas.dataset_schema import SingleTurnSample
+from ragas.llms import InstructorBaseRagasLLM
 from ragas.metrics import IDBasedContextPrecision, IDBasedContextRecall
+from ragas.metrics.collections import ContextPrecision, ContextRecall
 
 from evaluation.models import ReferenceEvidence
 from evidence_lens.models import SearchResult
@@ -75,3 +77,59 @@ def calculate_reciprocal_rank(
             return 1 / position
 
     return 0.0
+
+
+async def calculate_context_precision(
+    question: str,
+    reference_answer: str,
+    retrieved_contexts: list[str],
+    evaluator_llm: InstructorBaseRagasLLM,
+) -> float:
+    if not reference_answer.strip():
+        raise ValueError("Empty reference answer")
+
+    if not retrieved_contexts:
+        return 0.0
+
+    scorer = ContextPrecision(llm=evaluator_llm)
+
+    result = await scorer.ascore(
+        user_input=question,
+        retrieved_contexts=retrieved_contexts,
+        reference=reference_answer,
+    )
+
+    score = float(result.value)
+
+    if not 0.0 <= score <= 1.0:
+        raise ValueError(f"Invalid Context Precision score: {score}")
+
+    return score
+
+
+async def calculate_context_recall(
+    question: str,
+    reference_answer: str,
+    retrieved_contexts: list[str],
+    evaluator_llm: InstructorBaseRagasLLM,
+) -> float:
+    if not reference_answer.strip():
+        raise ValueError("Empty reference answer")
+
+    if not retrieved_contexts:
+        return 0.0
+
+    scorer = ContextRecall(llm=evaluator_llm)
+
+    result = await scorer.ascore(
+        user_input=question,
+        retrieved_contexts=retrieved_contexts,
+        reference=reference_answer,
+    )
+
+    score = float(result.value)
+
+    if not 0.0 <= score <= 1.0:
+        raise ValueError(f"Invalid Context Recall score: {score}")
+
+    return score

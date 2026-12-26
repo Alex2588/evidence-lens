@@ -33,6 +33,7 @@ dev = [
     "testcontainers>=4.15.0",
 ]
 evaluation = [
+    "openai>=3.74.1",
     "ragas>=0.4.4",
 ]
 
