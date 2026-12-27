@@ -1,7 +1,14 @@
 import time
 
+from ragas.embeddings import OpenAIEmbeddings
 from ragas.llms import InstructorBaseRagasLLM
 
+from evaluation.metrics.generation import (
+    calculate_abstention_accuracy,
+    calculate_answer_correctness,
+    calculate_answer_relevancy,
+    calculate_faithfulness,
+)
 from evaluation.metrics.retrieval import (
     calculate_context_precision,
     calculate_context_recall,
@@ -11,8 +18,14 @@ from evaluation.metrics.retrieval import (
     get_reference_page_ids,
     get_retrieved_page_ids,
 )
-from evaluation.models import EvaluationSample, RetrievalEvaluationResult
+from evaluation.models import (
+    EvaluationSample,
+    GenerationEvaluationResult,
+    RetrievalEvaluationResult,
+)
+from evidence_lens.generation.context import format_passage
 from evidence_lens.models import RetrievalOptions
+from evidence_lens.pipeline import RAGPipeline
 from evidence_lens.retrieval.protocols import Retriever
 
 
@@ -100,6 +113,89 @@ async def evaluate_retrieval_dataset(
 
         sample_evaluation = await evaluate_retrieval_sample(
             sample=sample, retriever=retriever, options=options, evaluator_llm=evaluator_llm
+        )
+        evaluation_results.append(sample_evaluation)
+
+    return evaluation_results
+
+
+async def evaluate_generation_sample(
+    sample: EvaluationSample,
+    rag_pipeline: RAGPipeline,
+    options: RetrievalOptions,
+    evaluator_llm: InstructorBaseRagasLLM,
+    evaluator_embeddings: OpenAIEmbeddings,
+) -> GenerationEvaluationResult:
+    start = time.perf_counter()
+    execution = rag_pipeline.execute(
+        question=sample.question,
+        options=options,
+    )
+    rag_duration_seconds = time.perf_counter() - start
+
+    answerable = sample.reference_answer is not None
+    abstained, answer = execution.result.abstained, execution.result.answer
+    faithfulness: float | None = None
+    answer_correctness: float | None = None
+    answer_relevancy: float | None = None
+    abstention_accuracy = calculate_abstention_accuracy(
+        reference_answer=sample.reference_answer, abstained=abstained
+    )
+
+    if not abstained:
+        retrieved_contexts = [format_passage(passage) for passage in execution.context.passages]
+        faithfulness = await calculate_faithfulness(
+            question=sample.question,
+            answer=answer,
+            retrieved_contexts=retrieved_contexts,
+            evaluator_llm=evaluator_llm,
+        )
+        answer_relevancy = await calculate_answer_relevancy(
+            question=sample.question,
+            answer=answer,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+
+        if sample.reference_answer is not None:
+            answer_correctness = await calculate_answer_correctness(
+                question=sample.question,
+                answer=answer,
+                reference_answer=sample.reference_answer,
+                evaluator_llm=evaluator_llm,
+                evaluator_embeddings=evaluator_embeddings,
+            )
+
+    return GenerationEvaluationResult(
+        sample_id=sample.id,
+        category=sample.category,
+        answer=answer,
+        answerable=answerable,
+        abstained=abstained,
+        faithfulness=faithfulness,
+        answer_correctness=answer_correctness,
+        answer_relevancy=answer_relevancy,
+        abstention_accuracy=abstention_accuracy,
+        rag_duration_seconds=rag_duration_seconds,
+    )
+
+
+async def evaluate_generation_dataset(
+    samples: list[EvaluationSample],
+    rag_pipeline: RAGPipeline,
+    options: RetrievalOptions,
+    evaluator_llm: InstructorBaseRagasLLM,
+    evaluator_embeddings: OpenAIEmbeddings,
+) -> list[GenerationEvaluationResult]:
+    evaluation_results: list[GenerationEvaluationResult] = []
+
+    for sample in samples:
+        sample_evaluation = await evaluate_generation_sample(
+            sample=sample,
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
         )
         evaluation_results.append(sample_evaluation)
 

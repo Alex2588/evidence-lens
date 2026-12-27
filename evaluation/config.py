@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,7 +9,16 @@ class EvaluationSettings(BaseSettings):
     judge_base_url: str = Field(default="http://localhost:11434", min_length=1)
     judge_temperature: float = Field(default=0.0, ge=0.0)
     judge_context_window: int = Field(default=32768, ge=1)
-    judge_max_output_tokens: int = Field(default=4096, ge=1)
+    judge_max_output_tokens: int = Field(default=8192, ge=1)
+    embedding_model: str = Field(
+        default="qwen3-embedding:4b",
+        min_length=1,
+    )
+    embedding_base_url: str = Field(
+        default="http://localhost:11434",
+        min_length=1,
+    )
+    judge_reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

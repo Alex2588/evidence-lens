@@ -181,3 +181,35 @@ def test_initialize_evaluator_llm_closes_client_on_evaluation_error(
         asyncio.run(run())
 
     components.client.__aexit__.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "reasoning_effort",
+    [None, "none", "low", "medium", "high"],
+)
+def test_initialize_evaluator_llm_forwards_reasoning_effort(
+    reasoning_effort,
+):
+    settings = EvaluationSettings(
+        judge_reasoning_effort=reasoning_effort,
+    )
+
+    with (
+        patch("evaluation.llm.AsyncOpenAI", autospec=True),
+        patch("evaluation.llm.llm_factory", autospec=True) as factory,
+    ):
+
+        async def run():
+            async with initialize_evaluator_llm(settings):
+                pass
+
+        asyncio.run(run())
+
+    factory.assert_called_once()
+
+    kwargs = factory.call_args.kwargs
+
+    if reasoning_effort is None:
+        assert "reasoning_effort" not in kwargs
+    else:
+        assert kwargs["reasoning_effort"] == reasoning_effort

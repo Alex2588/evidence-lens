@@ -19,8 +19,9 @@ Implemented:
 - Unit and integration tests, static checks, and local diagnostic scripts.
 - Versioned evaluation dataset with reference answers and evidence.
 - Deterministic and LLM-based retrieval evaluation, evaluator calibration, and a version-controlled retrieval baseline.
+- End-to-end RAG execution with generation quality metrics, abstention accuracy, and generation evaluator calibration.
 
-Generation and citation quality evaluation, runtime semantic verification, and bounded self-correction are not yet implemented. Citation validation currently ensures that references exist in the supplied context; it does not guarantee that the cited text supports every claim.
+Citation quality evaluation, runtime semantic verification, and bounded self-correction are not yet implemented. Generation evaluation is implemented and smoke-tested; a full generation baseline is pending resumable evaluation support. Citation validation currently ensures that references exist in the supplied context; it does not guarantee that the cited text supports every claim.
 
 ## Architecture
 
@@ -120,6 +121,17 @@ The first run may also download Docling model assets and Hugging Face tokenizers
 | `LLM_CONTEXT_WINDOW` | `32768` |
 | `LLM_MAX_OUTPUT_TOKENS` | `4096` |
 | `CONTEXT_MAX_TOKENS` | `8192` |
+| `LLM_TEMPERATURE` | `0.0` |
+| `EVALUATION_JUDGE_MODEL` | `qwen3:30b-a3b` |
+| `EVALUATION_JUDGE_BASE_URL` | `http://localhost:11434` |
+| `EVALUATION_JUDGE_TEMPERATURE` | `0.0` |
+| `EVALUATION_JUDGE_CONTEXT_WINDOW` | `32768` |
+| `EVALUATION_JUDGE_MAX_OUTPUT_TOKENS` | `8192` |
+| `EVALUATION_JUDGE_REASONING_EFFORT` | Unset (provider default) |
+| `EVALUATION_EMBEDDING_MODEL` | `qwen3-embedding:4b` |
+| `EVALUATION_EMBEDDING_BASE_URL` | `http://localhost:11434` |
+
+The evaluator uses separate settings from the answer generator. Leave the optional reasoning effort unset for the calibrated judge configuration. The evaluator's configured context window must also be reflected in the Ollama runtime; verify the actual allocation with `ollama ps`.
 
 If you change the embedding model or chunking configuration, use a separate collection or rebuild the index deliberately. Existing vectors and chunk identities may no longer be compatible.
 
@@ -169,7 +181,7 @@ The development dataset is used for iterative optimization. The held-out test da
 
 Page-level metrics are computed over unique source/page identifiers from the top K retrieved chunks, not over individual chunks or exactly K pages. Context Precision and Context Recall require an LLM judge and are optional.
 
-Samples without reference evidence are excluded from retrieval evaluation. They remain part of the golden dataset for future abstention and generation evaluation.
+Samples without reference evidence are excluded from retrieval evaluation. They remain part of the golden dataset and are included in generation evaluation to measure abstention behavior.
 
 ### Retrieval baseline
 
@@ -242,10 +254,11 @@ uv run --group evaluation python -m scripts.evaluate_retrieval \
   --output data/evaluation/retrieval-hybrid-k5.json
 ```
 
-To include semantic metrics, enable `--semantic`. Configure the evaluator using the `EVALUATION_JUDGE_*` settings in `.env.example`. For the recorded baseline, configure Ollama to use a 32768-token context window and verify the allocated context using `ollama ps` during inference.
+To include semantic metrics, enable `--semantic`. Configure the evaluator using the `EVALUATION_JUDGE_*` settings in `.env.example`. For the recorded baseline, configure Ollama to use a 32768-token context window and verify the allocated context using `ollama ps` during inference. The historical baseline used a 4096-token judge output limit; override the current 8192-token default when reproducing it. Leave reasoning effort unset.
 
 ```bash
 QDRANT_COLLECTION=evidence_lens \
+EVALUATION_JUDGE_MAX_OUTPUT_TOKENS=4096 \
 uv run --group evaluation python -m scripts.evaluate_retrieval \
   --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
   --k 5 \
@@ -280,6 +293,94 @@ Re-run calibration when changing the judge model, inference configuration, evalu
 - Semantic scores are judge-based estimates, not verified ground truth. Retrieval evaluation does not measure generated answer correctness, citation support, or abstention behavior.
 - The baseline uses the development dataset and should not be interpreted as held-out test performance.
 
+## Generation evaluation
+
+Generation evaluation executes the complete RAG pipeline once per sample and scores the generated answer using the exact context supplied to the answer generator. It measures downstream answer quality and abstention, rather than recalculating retrieval metrics. Run retrieval evaluation separately to diagnose retrieval performance.
+
+### Metrics
+
+| Metric | Implementation | Purpose |
+| --- | --- | --- |
+| Faithfulness | Ragas Faithfulness | Fraction of generated claims supported by the supplied context |
+| Answer Correctness | Ragas AnswerCorrectness | Weighted factual F1 (75%) and semantic similarity (25%) against the reference answer |
+| Answer Relevancy | Ragas AnswerRelevancy, strictness=3 | Semantic similarity between the original question and questions inferred from the answer |
+| Abstention Accuracy | Deterministic | Whether the pipeline's abstention decision matches reference answer availability |
+
+The judge and evaluator embeddings are initialized through the OpenAI-compatible Ollama API. Evaluator dependencies are isolated in the evaluation dependency group.
+
+Metric eligibility is explicit:
+
+| Sample outcome | Faithfulness | Correctness | Relevancy | Abstention Accuracy |
+| --- | --- | --- | --- | --- |
+| Answerable, answered | Yes | Yes | Yes | Yes |
+| Answerable, abstained | No | No | No | Yes |
+| Unanswerable, answered | Yes | No | Yes | Yes |
+| Unanswerable, abstained | No | No | No | Yes |
+
+All dataset samples are eligible for abstention evaluation, including adversarial and unanswerable questions. Inapplicable generation metrics are recorded as null, not zero. Reports include metric-specific sample counts and overall and category-level summaries. Interpret the semantic means together with answer coverage and abstention accuracy; a high mean over a small subset may hide missed answers.
+
+RAG latency measures retrieval, context construction, generation, validation, and citation resolution, excluding evaluator calls. Total evaluation duration includes judge scoring and other evaluation work.
+
+### Running generation evaluation
+
+Install the evaluation dependencies and ensure the same corpus and local services are available:
+
+```bash
+uv sync --locked --group evaluation
+```
+
+Run a small end-to-end smoke evaluation first:
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_generation \
+  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --k 5 \
+  --limit 2 \
+  --output data/evaluation/generation-smoke.json
+```
+
+Omit `--limit` to evaluate all 70 development samples:
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_generation \
+  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --k 5 \
+  --output data/evaluation/generation-hybrid-k5.json
+```
+
+Evaluation currently runs sequentially, stops on an error, and saves its report only after successful completion. Full runs can take hours on local hardware. Incremental checkpoints and resume support are planned before establishing the full generation baseline.
+
+The two-sample end-to-end smoke run succeeded with the default 30B judge and an 8192-token output budget. This verifies integration, not benchmark quality. No version-controlled generation baseline has been established yet.
+
+### Generation evaluator calibration
+
+Run controlled generation metric checks before a full benchmark:
+
+```bash
+uv run --group evaluation python -m scripts.calibrate_generation_metrics \
+  --output data/evaluation/calibration-generation-30b.json
+```
+
+The calibration suite checks supported, contradicted, and partially supported answers; correct paraphrases, incorrect numerical values, incomplete answers, and a real corpus example; and the relative ordering of relevant and irrelevant answers.
+
+The initial comparison used Ragas 0.4.4, temperature 0.0, provider-default reasoning, a configured 32768-token context window, an 8192-token output limit, and qwen3-embedding:4b:
+
+| Judge | Checks passed | Duration | Observation |
+| --- | ---: | ---: | --- |
+| qwen3:30b-a3b | 10/10 | 348.74 s | Selected evaluator |
+| qwen3:8b | 8/10 | 563.40 s | Two correctness cases exceeded the output limit |
+
+The 30B judge remains the default. Disabling reasoning was faster in a controlled correctness case, but produced false-negative statement classifications; separate end-to-end attempts also encountered token repetition errors. The provider-default reasoning configuration is retained. These limited calibration results do not establish general superiority of one model over another.
+
+### Known limitations
+
+- Faithfulness measures grounding in the entire supplied context, not whether each cited passage supports the answer. Citation correctness and completeness require separate evaluation.
+- Answer Correctness depends on reference completeness, statement decomposition, classification, and embedding similarity. Correct additional details may be penalized when absent from the reference.
+- Correctness and Relevancy include raw cosine similarity; their theoretical ranges in the current implementation are [-0.25, 1] and [-1, 1], respectively. They are not percentages of correct claims.
+- The generator and judge currently use the same model family and model tag, so correlated errors and self-evaluation bias are possible. Controlled calibration is necessary but insufficient to establish judge reliability.
+- Abstention Accuracy measures the decision against the dataset, not the safety of the response. A combined accuracy may mask different rates of false abstention and answering unanswerable questions.
+- Semantic scores are offline evaluation estimates, not runtime verification or security guarantees.
+
 ## Development utilities
 
 Run these scripts from the repository root in trusted local environments.
@@ -292,6 +393,8 @@ Run these scripts from the repository root in trusted local environments.
 | `scripts/evaluate_retrieval.py` | Evaluate retrieval against the golden dataset, optionally including LLM-based metrics. |
 | `scripts/smoke_evaluator.py` | Check evaluator connectivity and structured-output behavior. |
 | `scripts/calibrate_retrieval_metrics.py` | Check semantic retrieval metric behavior against controlled examples. |
+| `scripts/evaluate_generation.py` | Evaluate generation quality and abstention through the full RAG pipeline. |
+| `scripts/calibrate_generation_metrics.py` | Check generation metric behavior against controlled examples and compare evaluator configurations. |
 
 Run the smoke test in a separate collection:
 
@@ -350,16 +453,17 @@ Integration tests use real components where appropriate, including Qdrant throug
 ```text
 evidence-lens/
 ├── .github/                  # CI workflows
-├── data/                     # Local, untracked documents and cache
+├── data/                     # Local, untracked documents, cache, and reports
 ├── evaluation/
 │   ├── baselines/            # Version-controlled benchmark results
 │   ├── datasets/             # Development and held-out test datasets
-│   ├── metrics/              # Retrieval quality metrics
+│   ├── metrics/              # Retrieval and generation quality metrics
 │   ├── aggregation.py        # Overall and category-level summaries
 │   ├── config.py             # Evaluation settings
 │   ├── corpus.json           # Versioned corpus definition
 │   ├── dataset.py            # Dataset loading and validation
-│   ├── llm.py                # Evaluator lifecycle
+│   ├── embeddings.py         # Evaluator embedding lifecycle
+│   ├── llm.py                # Evaluator LLM lifecycle
 │   ├── models.py             # Evaluation data models
 │   └── runner.py             # Evaluation orchestration
 ├── scripts/                  # Development utilities
@@ -383,8 +487,8 @@ evidence-lens/
 
 ## Roadmap
 
-- Generation, citation, and abstention evaluation.
 - Resumable evaluation, incremental checkpoints, and per-stage observability.
+- Citation support and completeness evaluation.
 - Reproducible generation and end-to-end quality benchmarks.
 - Retrieval optimization and reranking.
 - Semantic verification, bounded self-correction, and LangGraph orchestration.
