@@ -14,7 +14,7 @@ from evidence_lens.models import (
     RetrievedContext,
     SearchResult,
 )
-from evidence_lens.pipeline import RAGPipeline
+from evidence_lens.pipeline import RAGExecutionResult, RAGPipeline
 from evidence_lens.retrieval.protocols import Retriever
 
 
@@ -352,3 +352,134 @@ def test_answer_propagates_generation_error(
 
     with pytest.raises(RuntimeError, match="Generation failed"):
         pipeline.answer("What is the recovery target?", options)
+
+
+def test_execute_returns_answer_and_exact_generation_context(
+    pipeline,
+    retriever,
+    context_builder,
+    answer_generator,
+    options,
+    search_results,
+    context,
+):
+    question = "What is the recovery target for Document Index?"
+
+    selected_context = RetrievedContext(
+        passages=context.passages[:2],
+    )
+
+    retriever.retrieve.return_value = search_results
+    context_builder.build.return_value = selected_context
+    answer_generator.generate.return_value = GeneratedAnswer(
+        answer="The recovery target is 60 minutes.",
+        passage_ids=["P1"],
+        abstained=False,
+    )
+
+    execution = pipeline.execute(
+        question=question,
+        options=options,
+    )
+
+    assert isinstance(execution, RAGExecutionResult)
+
+    assert execution.result == AnswerResult(
+        answer="The recovery target is 60 minutes.",
+        citations=[selected_context.passages[0]],
+        abstained=False,
+    )
+
+    assert execution.context is selected_context
+    assert len(execution.context.passages) == 2
+
+    retriever.retrieve.assert_called_once_with(
+        query=question,
+        options=options,
+    )
+    context_builder.build.assert_called_once_with(
+        search_results=search_results,
+    )
+    answer_generator.generate.assert_called_once_with(
+        question=question,
+        context=selected_context,
+    )
+
+    assert answer_generator.generate.call_args.kwargs["context"] is execution.context
+
+
+@pytest.mark.parametrize(
+    "has_search_results",
+    [False, True],
+    ids=["empty-retrieval", "no-passages-fit"],
+)
+def test_execute_returns_empty_context_when_abstaining(
+    pipeline,
+    retriever,
+    context_builder,
+    answer_generator,
+    options,
+    search_results,
+    has_search_results,
+):
+    retrieved_results = search_results if has_search_results else []
+    empty_context = RetrievedContext(passages=[])
+
+    retriever.retrieve.return_value = retrieved_results
+    context_builder.build.return_value = empty_context
+
+    execution = pipeline.execute(
+        question="What is the backup frequency?",
+        options=options,
+    )
+
+    assert execution.result == AnswerResult(
+        answer="The available context is insufficient to answer the question.",
+        citations=[],
+        abstained=True,
+    )
+
+    assert execution.context is empty_context
+
+    context_builder.build.assert_called_once_with(
+        search_results=retrieved_results,
+    )
+    answer_generator.generate.assert_not_called()
+
+
+def test_execute_preserves_context_when_model_abstains(
+    pipeline,
+    retriever,
+    context_builder,
+    answer_generator,
+    options,
+    search_results,
+    context,
+):
+    question = "What is the backup frequency?"
+
+    retriever.retrieve.return_value = search_results
+    context_builder.build.return_value = context
+    answer_generator.generate.return_value = GeneratedAnswer(
+        answer="The context does not specify the backup frequency.",
+        passage_ids=[],
+        abstained=True,
+    )
+
+    execution = pipeline.execute(
+        question=question,
+        options=options,
+    )
+
+    assert execution.result == AnswerResult(
+        answer="The context does not specify the backup frequency.",
+        citations=[],
+        abstained=True,
+    )
+
+    assert execution.context is context
+
+    answer_generator.generate.assert_called_once_with(
+        question=question,
+        context=context,
+    )

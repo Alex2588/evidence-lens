@@ -1,21 +1,34 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import call, create_autospec, patch
 from uuid import uuid4
 
 import pytest
+from ragas.embeddings import OpenAIEmbeddings
 from ragas.llms import InstructorBaseRagasLLM
 
 from evaluation.models import (
     EvaluationSample,
+    GenerationEvaluationResult,
     QuestionCategory,
     ReferenceEvidence,
     RetrievalEvaluationResult,
 )
 from evaluation.runner import (
+    evaluate_generation_dataset,
+    evaluate_generation_sample,
     evaluate_retrieval_dataset,
     evaluate_retrieval_sample,
 )
-from evidence_lens.models import DocumentChunk, RetrievalOptions, SearchResult
+from evidence_lens.models import (
+    AnswerResult,
+    ContextPassage,
+    DocumentChunk,
+    RetrievalOptions,
+    RetrievedContext,
+    SearchResult,
+)
+from evidence_lens.pipeline import RAGExecutionResult, RAGPipeline
 from evidence_lens.retrieval.protocols import Retriever
 
 _MODULE = "evaluation.runner"
@@ -638,3 +651,461 @@ def test_evaluate_retrieval_dataset_skips_ineligible_samples_with_evaluator(
     )
     precision.assert_awaited_once()
     recall.assert_awaited_once()
+
+
+# Generation evaluation
+
+
+def make_generation_sample(
+    sample_id: str = "q001",
+    answerable: bool = True,
+) -> EvaluationSample:
+    return EvaluationSample(
+        id=sample_id,
+        question=f"Question {sample_id}",
+        category=(QuestionCategory.FACTUAL if answerable else QuestionCategory.UNANSWERABLE),
+        reference_answer="The recovery target is 60 minutes." if answerable else None,
+        reference_evidence=[
+            ReferenceEvidence(
+                source="sample.pdf",
+                page_numbers=[1],
+                text="Document Index has a recovery target of 60 minutes.",
+            )
+        ]
+        if answerable
+        else [],
+    )
+
+
+@pytest.fixture
+def generation_context():
+    texts = [
+        "Document Index has a recovery target of 60 minutes.",
+        "Document Index is owned by Search.",
+    ]
+
+    document_id = uuid4()
+
+    return RetrievedContext(
+        passages=[
+            ContextPassage(
+                passage_id=f"P{index + 1}",
+                search_result=SearchResult(
+                    chunk_id=uuid4(),
+                    document_id=document_id,
+                    score=0.9 - index * 0.1,
+                    chunk=DocumentChunk(
+                        text=text,
+                        contextualized_text=f"Operations\n{text}",
+                        source="sample.pdf",
+                        page_numbers=[index + 1],
+                        headings=["Operations"],
+                        chunk_index=index,
+                    ),
+                ),
+            )
+            for index, text in enumerate(texts)
+        ]
+    )
+
+
+def make_execution(
+    context: RetrievedContext,
+    abstained: bool = False,
+) -> RAGExecutionResult:
+    return RAGExecutionResult(
+        result=AnswerResult(
+            answer=(
+                "The available context is insufficient."
+                if abstained
+                else "The recovery target is 60 minutes."
+            ),
+            citations=[] if abstained else context.passages[:1],
+            abstained=abstained,
+        ),
+        context=context,
+    )
+
+
+@pytest.fixture
+def rag_pipeline(generation_context):
+    instance = create_autospec(
+        RAGPipeline,
+        instance=True,
+        spec_set=True,
+    )
+
+    instance.execute.return_value = make_execution(generation_context)
+
+    return instance
+
+
+@pytest.fixture
+def evaluator_embeddings():
+    return create_autospec(
+        OpenAIEmbeddings,
+        instance=True,
+        spec_set=True,
+    )
+
+
+@pytest.fixture
+def generation_metrics():
+    with (
+        patch(
+            "evaluation.runner.calculate_faithfulness",
+            autospec=True,
+            return_value=0.9,
+        ) as faithfulness,
+        patch(
+            "evaluation.runner.calculate_answer_correctness",
+            autospec=True,
+            return_value=0.8,
+        ) as correctness,
+        patch(
+            "evaluation.runner.calculate_answer_relevancy",
+            autospec=True,
+            return_value=0.85,
+        ) as relevancy,
+    ):
+        yield SimpleNamespace(
+            faithfulness=faithfulness,
+            correctness=correctness,
+            relevancy=relevancy,
+        )
+
+
+@pytest.mark.parametrize(
+    (
+        "answerable",
+        "abstained",
+        "expected_faithfulness",
+        "expected_correctness",
+        "expected_relevancy",
+        "expected_accuracy",
+    ),
+    [
+        (True, False, 0.9, 0.8, 0.85, 1.0),
+        (True, True, None, None, None, 0.0),
+        (False, False, 0.9, None, 0.85, 0.0),
+        (False, True, None, None, None, 1.0),
+    ],
+    ids=[
+        "correct-answer-decision",
+        "incorrect-abstention",
+        "incorrect-answer-decision",
+        "correct-abstention",
+    ],
+)
+def test_evaluate_generation_sample_metric_eligibility(
+    rag_pipeline,
+    generation_context,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+    answerable,
+    abstained,
+    expected_faithfulness,
+    expected_correctness,
+    expected_relevancy,
+    expected_accuracy,
+):
+    sample = make_generation_sample(answerable=answerable)
+    execution = make_execution(generation_context, abstained=abstained)
+
+    rag_pipeline.execute.return_value = execution
+
+    result = asyncio.run(
+        evaluate_generation_sample(
+            sample=sample,
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+    )
+
+    assert isinstance(result, GenerationEvaluationResult)
+    assert result.sample_id == sample.id
+    assert result.category == sample.category
+    assert result.answer == execution.result.answer
+    assert result.answerable is answerable
+    assert result.abstained is abstained
+    assert result.faithfulness == expected_faithfulness
+    assert result.answer_correctness == expected_correctness
+    assert result.answer_relevancy == expected_relevancy
+    assert result.abstention_accuracy == expected_accuracy
+    assert result.rag_duration_seconds >= 0
+
+    rag_pipeline.execute.assert_called_once_with(
+        question=sample.question,
+        options=options,
+    )
+    rag_pipeline.answer.assert_not_called()
+
+    if abstained:
+        generation_metrics.faithfulness.assert_not_awaited()
+        generation_metrics.relevancy.assert_not_awaited()
+    else:
+        generation_metrics.faithfulness.assert_awaited_once_with(
+            question=sample.question,
+            answer=execution.result.answer,
+            retrieved_contexts=[
+                "[P1]\nOperations\nDocument Index has a recovery target of 60 minutes.",
+                "[P2]\nOperations\nDocument Index is owned by Search.",
+            ],
+            evaluator_llm=evaluator_llm,
+        )
+
+        generation_metrics.relevancy.assert_awaited_once_with(
+            question=sample.question,
+            answer=execution.result.answer,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+
+    if answerable and not abstained:
+        generation_metrics.correctness.assert_awaited_once_with(
+            question=sample.question,
+            answer=execution.result.answer,
+            reference_answer=sample.reference_answer,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+    else:
+        generation_metrics.correctness.assert_not_awaited()
+
+
+def test_evaluate_generation_sample_handles_empty_context(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    sample = make_generation_sample(answerable=False)
+
+    rag_pipeline.execute.return_value = make_execution(
+        context=RetrievedContext(passages=[]),
+        abstained=True,
+    )
+
+    result = asyncio.run(
+        evaluate_generation_sample(
+            sample=sample,
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+    )
+
+    assert result.abstained is True
+    assert result.abstention_accuracy == 1.0
+    assert result.faithfulness is None
+    assert result.answer_correctness is None
+    assert result.answer_relevancy is None
+
+    generation_metrics.faithfulness.assert_not_awaited()
+    generation_metrics.correctness.assert_not_awaited()
+    generation_metrics.relevancy.assert_not_awaited()
+
+
+def test_evaluate_generation_sample_measures_rag_duration(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    with patch("evaluation.runner.time") as clock:
+        clock.perf_counter.side_effect = [10.0, 10.75]
+
+        result = asyncio.run(
+            evaluate_generation_sample(
+                sample=make_generation_sample(),
+                rag_pipeline=rag_pipeline,
+                options=options,
+                evaluator_llm=evaluator_llm,
+                evaluator_embeddings=evaluator_embeddings,
+            )
+        )
+
+    assert result.rag_duration_seconds == pytest.approx(0.75)
+    assert clock.perf_counter.call_count == 2
+
+
+def test_evaluate_generation_sample_propagates_pipeline_error(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    rag_pipeline.execute.side_effect = RuntimeError("RAG execution failed")
+
+    with pytest.raises(RuntimeError, match="RAG execution failed"):
+        asyncio.run(
+            evaluate_generation_sample(
+                sample=make_generation_sample(),
+                rag_pipeline=rag_pipeline,
+                options=options,
+                evaluator_llm=evaluator_llm,
+                evaluator_embeddings=evaluator_embeddings,
+            )
+        )
+
+    generation_metrics.faithfulness.assert_not_awaited()
+    generation_metrics.correctness.assert_not_awaited()
+    generation_metrics.relevancy.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "metric_name",
+    [
+        "faithfulness",
+        "correctness",
+        "relevancy",
+    ],
+)
+def test_evaluate_generation_sample_propagates_metric_error(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+    metric_name,
+):
+    metric = getattr(generation_metrics, metric_name)
+    metric.side_effect = RuntimeError("Generation evaluation failed")
+
+    with pytest.raises(RuntimeError, match="Generation evaluation failed"):
+        asyncio.run(
+            evaluate_generation_sample(
+                sample=make_generation_sample(),
+                rag_pipeline=rag_pipeline,
+                options=options,
+                evaluator_llm=evaluator_llm,
+                evaluator_embeddings=evaluator_embeddings,
+            )
+        )
+
+    rag_pipeline.execute.assert_called_once()
+
+
+def test_evaluate_generation_dataset_preserves_order_and_includes_all_samples(
+    rag_pipeline,
+    generation_context,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    samples = [
+        make_generation_sample("q003", answerable=True),
+        make_generation_sample("q001", answerable=False),
+        make_generation_sample("q002", answerable=True),
+    ]
+
+    rag_pipeline.execute.side_effect = [
+        make_execution(generation_context),
+        make_execution(generation_context, abstained=True),
+        make_execution(generation_context),
+    ]
+
+    results = asyncio.run(
+        evaluate_generation_dataset(
+            samples=samples,
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+    )
+
+    assert [result.sample_id for result in results] == [
+        "q003",
+        "q001",
+        "q002",
+    ]
+
+    assert [result.abstention_accuracy for result in results] == [
+        1.0,
+        1.0,
+        1.0,
+    ]
+
+    assert rag_pipeline.execute.call_args_list == [
+        call(question=sample.question, options=options) for sample in samples
+    ]
+
+    assert generation_metrics.faithfulness.await_count == 2
+    assert generation_metrics.correctness.await_count == 2
+    assert generation_metrics.relevancy.await_count == 2
+
+
+def test_evaluate_generation_dataset_handles_empty_dataset(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    results = asyncio.run(
+        evaluate_generation_dataset(
+            samples=[],
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+        )
+    )
+
+    assert results == []
+
+    rag_pipeline.execute.assert_not_called()
+    generation_metrics.faithfulness.assert_not_awaited()
+    generation_metrics.correctness.assert_not_awaited()
+    generation_metrics.relevancy.assert_not_awaited()
+
+
+def test_evaluate_generation_dataset_stops_on_failure(
+    rag_pipeline,
+    generation_context,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+):
+    samples = [
+        make_generation_sample("q001"),
+        make_generation_sample("q002"),
+        make_generation_sample("q003"),
+    ]
+
+    rag_pipeline.execute.side_effect = [
+        make_execution(generation_context),
+        RuntimeError("RAG execution failed"),
+        make_execution(generation_context),
+    ]
+
+    with pytest.raises(RuntimeError, match="RAG execution failed"):
+        asyncio.run(
+            evaluate_generation_dataset(
+                samples=samples,
+                rag_pipeline=rag_pipeline,
+                options=options,
+                evaluator_llm=evaluator_llm,
+                evaluator_embeddings=evaluator_embeddings,
+            )
+        )
+
+    assert rag_pipeline.execute.call_args_list == [
+        call(question=samples[0].question, options=options),
+        call(question=samples[1].question, options=options),
+    ]
+
+    generation_metrics.faithfulness.assert_awaited_once()
+    generation_metrics.correctness.assert_awaited_once()
+    generation_metrics.relevancy.assert_awaited_once()

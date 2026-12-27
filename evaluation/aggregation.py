@@ -2,6 +2,8 @@ from collections import defaultdict
 from statistics import mean, median, quantiles
 
 from evaluation.models import (
+    GenerationEvaluationResult,
+    GenerationEvaluationSummary,
     QuestionCategory,
     RetrievalEvaluationResult,
     RetrievalEvaluationSummary,
@@ -63,5 +65,65 @@ def summarize_retrieval_results_by_category(
 
     return {
         category: summarize_retrieval_results(category_results)
+        for category, category_results in grouped_results.items()
+    }
+
+
+def summarize_generation_results(
+    results: list[GenerationEvaluationResult],
+) -> GenerationEvaluationSummary:
+    if not results:
+        raise ValueError("Cannot summarize the generation results for an empty list")
+
+    sample_count = len(results)
+    answerable_count = sum(result.answerable for result in results)
+    abstained_count = sum(result.abstained for result in results)
+    answered_count = sample_count - abstained_count
+
+    faithfulness_scores = [
+        result.faithfulness for result in results if result.faithfulness is not None
+    ]
+    answer_relevancy_scores = [
+        result.answer_relevancy for result in results if result.answer_relevancy is not None
+    ]
+    answer_correctness_scores = [
+        result.answer_correctness for result in results if result.answer_correctness is not None
+    ]
+
+    durations = [result.rag_duration_seconds for result in results]
+    p95 = (
+        quantiles(durations, n=100, method="inclusive")[94] if len(durations) > 1 else durations[0]
+    )
+
+    return GenerationEvaluationSummary(
+        sample_count=sample_count,
+        answerable_count=answerable_count,
+        answered_count=answered_count,
+        abstained_count=abstained_count,
+        faithfulness_count=len(faithfulness_scores),
+        answer_correctness_count=len(answer_correctness_scores),
+        answer_relevancy_count=len(answer_relevancy_scores),
+        mean_faithfulness=(mean(faithfulness_scores) if faithfulness_scores else None),
+        mean_answer_correctness=(
+            mean(answer_correctness_scores) if answer_correctness_scores else None
+        ),
+        mean_answer_relevancy=(mean(answer_relevancy_scores) if answer_relevancy_scores else None),
+        mean_abstention_accuracy=mean(result.abstention_accuracy for result in results),
+        mean_rag_duration_seconds=mean(durations),
+        p50_rag_duration_seconds=median(durations),
+        p95_rag_duration_seconds=p95,
+    )
+
+
+def summarize_generation_results_by_category(
+    results: list[GenerationEvaluationResult],
+) -> dict[QuestionCategory, GenerationEvaluationSummary]:
+    grouped_results: dict[QuestionCategory, list[GenerationEvaluationResult]] = defaultdict(list)
+
+    for result in results:
+        grouped_results[result.category].append(result)
+
+    return {
+        category: summarize_generation_results(category_results)
         for category, category_results in grouped_results.items()
     }

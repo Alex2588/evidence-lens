@@ -77,3 +77,133 @@ class RetrievalEvaluationSummary(BaseModel):
     p95_retrieval_duration_seconds: float = Field(ge=0.0)
     mean_context_precision: float | None = Field(default=None, ge=0.0, le=1.0)
     mean_context_recall: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class GenerationEvaluationResult(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    sample_id: str = Field(min_length=1)
+    category: QuestionCategory
+    answer: str = Field(min_length=1)
+    answerable: bool
+    abstained: bool
+    faithfulness: float | None = Field(default=None, ge=0.0, le=1.0)
+    answer_correctness: float | None = Field(default=None, ge=-0.25, le=1.0)
+    answer_relevancy: float | None = Field(default=None, ge=-1.0, le=1.0)
+    abstention_accuracy: float = Field(ge=0.0, le=1.0)
+    rag_duration_seconds: float = Field(ge=0.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_metric_consistency(self) -> Self:
+        if self.abstained:
+            if any(
+                score is not None
+                for score in (
+                    self.faithfulness,
+                    self.answer_correctness,
+                    self.answer_relevancy,
+                )
+            ):
+                raise ValueError("Abstained answers must not have semantic metrics")
+        else:
+            if self.faithfulness is None:
+                raise ValueError("Non-abstained answers must have a faithfulness score")
+
+            if self.answer_relevancy is None:
+                raise ValueError("Non-abstained answers must have an answer relevancy score")
+
+        should_have_correctness = self.answerable and not self.abstained
+        has_correctness = self.answer_correctness is not None
+
+        if should_have_correctness != has_correctness:
+            raise ValueError(
+                "Answer correctness must be present only for answerable, non-abstained samples"
+            )
+
+        expected_abstention = not self.answerable
+        expected_accuracy = 1.0 if self.abstained == expected_abstention else 0.0
+
+        if self.abstention_accuracy != expected_accuracy:
+            raise ValueError(
+                "Abstention accuracy is inconsistent with answerability and abstention"
+            )
+
+        return self
+
+
+class GenerationEvaluationSummary(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    sample_count: PositiveInt
+    answerable_count: int = Field(ge=0)
+    answered_count: int = Field(ge=0)
+    abstained_count: int = Field(ge=0)
+    faithfulness_count: int = Field(ge=0)
+    answer_correctness_count: int = Field(ge=0)
+    answer_relevancy_count: int = Field(ge=0)
+
+    mean_faithfulness: float | None = Field(default=None, ge=0.0, le=1.0)
+    mean_answer_correctness: float | None = Field(default=None, ge=-0.25, le=1.0)
+    mean_answer_relevancy: float | None = Field(default=None, ge=-1.0, le=1.0)
+    mean_abstention_accuracy: float = Field(ge=0.0, le=1.0)
+
+    mean_rag_duration_seconds: float = Field(ge=0.0, allow_inf_nan=False)
+    p50_rag_duration_seconds: float = Field(ge=0.0, allow_inf_nan=False)
+    p95_rag_duration_seconds: float = Field(ge=0.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_summary_consistency(self) -> Self:
+        if self.answered_count + self.abstained_count != self.sample_count:
+            raise ValueError("Answered and abstained counts must sum to sample count")
+
+        if self.answerable_count > self.sample_count:
+            raise ValueError("Answerable count cannot exceed sample count")
+
+        if self.faithfulness_count != self.answered_count:
+            raise ValueError("Faithfulness count must equal answered count")
+
+        if self.answer_relevancy_count != self.answered_count:
+            raise ValueError("Answer relevancy count must equal answered count")
+
+        minimum_correctness_count = max(
+            0,
+            self.answerable_count + self.answered_count - self.sample_count,
+        )
+
+        maximum_correctness_count = min(
+            self.answerable_count,
+            self.answered_count,
+        )
+
+        if not (
+            minimum_correctness_count <= self.answer_correctness_count <= maximum_correctness_count
+        ):
+            raise ValueError(
+                "Answer correctness count is inconsistent with answerable and answered counts"
+            )
+
+        metrics = [
+            (
+                "Faithfulness",
+                self.faithfulness_count,
+                self.mean_faithfulness,
+            ),
+            (
+                "Answer correctness",
+                self.answer_correctness_count,
+                self.mean_answer_correctness,
+            ),
+            (
+                "Answer relevancy",
+                self.answer_relevancy_count,
+                self.mean_answer_relevancy,
+            ),
+        ]
+
+        for name, count, mean_score in metrics:
+            if (count == 0) != (mean_score is None):
+                raise ValueError(
+                    f"{name} mean score must be None if and only if its metric count is zero"
+                )
+
+        return self
