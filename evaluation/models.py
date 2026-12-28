@@ -1,7 +1,15 @@
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 
 
 class QuestionCategory(StrEnum):
@@ -205,5 +213,75 @@ class GenerationEvaluationSummary(BaseModel):
                 raise ValueError(
                     f"{name} mean score must be None if and only if its metric count is zero"
                 )
+
+        return self
+
+
+class EvaluationRunIdentity(BaseModel):
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    evaluation_type: Literal["retrieval", "generation"]
+    dataset_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    sample_ids: list[str] = Field(min_length=1)
+    configuration: dict[str, JsonValue]
+
+    @field_validator("dataset_sha256")
+    @classmethod
+    def normalize_dataset_sha256(cls, value: str) -> str:
+        return value.lower()
+
+    @model_validator(mode="after")
+    def validate_identity(self) -> Self:
+        if any(not sample_id.strip() for sample_id in self.sample_ids):
+            raise ValueError("sample_ids must not contain blank strings")
+
+        if len(set(self.sample_ids)) != len(self.sample_ids):
+            raise ValueError("sample_ids must be unique")
+
+        return self
+
+
+class EvaluationCheckpoint[ResultT: (RetrievalEvaluationResult, GenerationEvaluationResult)](
+    BaseModel
+):
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    schema_version: Literal[1] = 1
+    identity: EvaluationRunIdentity
+    results: list[ResultT]
+
+    @model_validator(mode="after")
+    def validate_checkpoint(self) -> Self:
+        expected_result_type = (
+            RetrievalEvaluationResult
+            if self.identity.evaluation_type == "retrieval"
+            else GenerationEvaluationResult
+        )
+
+        sample_id_set = set(self.identity.sample_ids)
+        seen_ids: set[str] = set()
+
+        for result in self.results:
+            if not isinstance(result, expected_result_type):
+                raise ValueError(
+                    f"Result type is inconsistent with evaluation type "
+                    f"{self.identity.evaluation_type!r}"
+                )
+
+            if result.sample_id not in sample_id_set:
+                raise ValueError(
+                    f"Result sample_id {result.sample_id!r} is not in identity.sample_ids"
+                )
+
+            if result.sample_id in seen_ids:
+                raise ValueError(f"Duplicate result for sample_id {result.sample_id!r}")
+
+            seen_ids.add(result.sample_id)
 
         return self

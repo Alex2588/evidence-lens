@@ -1,4 +1,6 @@
 import time
+from collections.abc import Awaitable, Callable
+from functools import partial
 
 from ragas.embeddings import OpenAIEmbeddings
 from ragas.llms import InstructorBaseRagasLLM
@@ -104,19 +106,22 @@ async def evaluate_retrieval_dataset(
     retriever: Retriever,
     options: RetrievalOptions,
     evaluator_llm: InstructorBaseRagasLLM | None = None,
+    *,
+    completed_results: list[RetrievalEvaluationResult] | None = None,
+    on_progress: Callable[[list[RetrievalEvaluationResult]], None] | None = None,
 ) -> list[RetrievalEvaluationResult]:
-    evaluation_results: list[RetrievalEvaluationResult] = []
-
-    for sample in samples:
-        if not sample.reference_evidence:
-            continue
-
-        sample_evaluation = await evaluate_retrieval_sample(
-            sample=sample, retriever=retriever, options=options, evaluator_llm=evaluator_llm
-        )
-        evaluation_results.append(sample_evaluation)
-
-    return evaluation_results
+    evaluate_sample = partial(
+        evaluate_retrieval_sample,
+        retriever=retriever,
+        options=options,
+        evaluator_llm=evaluator_llm,
+    )
+    return await _evaluate_dataset(
+        samples=[sample for sample in samples if sample.reference_evidence],
+        evaluate_sample=evaluate_sample,
+        completed_results=completed_results,
+        on_progress=on_progress,
+    )
 
 
 async def evaluate_generation_sample(
@@ -186,17 +191,59 @@ async def evaluate_generation_dataset(
     options: RetrievalOptions,
     evaluator_llm: InstructorBaseRagasLLM,
     evaluator_embeddings: OpenAIEmbeddings,
+    *,
+    completed_results: list[GenerationEvaluationResult] | None = None,
+    on_progress: Callable[[list[GenerationEvaluationResult]], None] | None = None,
 ) -> list[GenerationEvaluationResult]:
-    evaluation_results: list[GenerationEvaluationResult] = []
+    evaluate_sample = partial(
+        evaluate_generation_sample,
+        rag_pipeline=rag_pipeline,
+        options=options,
+        evaluator_llm=evaluator_llm,
+        evaluator_embeddings=evaluator_embeddings,
+    )
+    return await _evaluate_dataset(
+        samples=samples,
+        evaluate_sample=evaluate_sample,
+        completed_results=completed_results,
+        on_progress=on_progress,
+    )
+
+
+async def _evaluate_dataset[ResultT: (RetrievalEvaluationResult, GenerationEvaluationResult)](
+    samples: list[EvaluationSample],
+    evaluate_sample: Callable[[EvaluationSample], Awaitable[ResultT]],
+    completed_results: list[ResultT] | None = None,
+    on_progress: Callable[[list[ResultT]], None] | None = None,
+) -> list[ResultT]:
+    sample_ids = {sample.id for sample in samples}
+    results_by_id: dict[str, ResultT] = {}
+
+    for result in completed_results or []:
+        if result.sample_id not in sample_ids:
+            raise ValueError(
+                f"Completed result {result.sample_id!r} does not belong to the evaluated samples"
+            )
+
+        if result.sample_id in results_by_id:
+            raise ValueError(f"Duplicate completed result for sample_id {result.sample_id!r}")
+
+        results_by_id[result.sample_id] = result
 
     for sample in samples:
-        sample_evaluation = await evaluate_generation_sample(
-            sample=sample,
-            rag_pipeline=rag_pipeline,
-            options=options,
-            evaluator_llm=evaluator_llm,
-            evaluator_embeddings=evaluator_embeddings,
-        )
-        evaluation_results.append(sample_evaluation)
+        if sample.id in results_by_id:
+            continue
 
-    return evaluation_results
+        result = await evaluate_sample(sample)
+
+        if result.sample_id != sample.id:
+            raise ValueError(
+                f"Expected result for sample_id {sample.id!r}, got {result.sample_id!r}"
+            )
+
+        results_by_id[sample.id] = result
+
+        if on_progress is not None:
+            on_progress([results_by_id[item.id] for item in samples if item.id in results_by_id])
+
+    return [results_by_id[sample.id] for sample in samples]

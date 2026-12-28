@@ -20,8 +20,9 @@ Implemented:
 - Versioned evaluation dataset with reference answers and evidence.
 - Deterministic and LLM-based retrieval evaluation, evaluator calibration, and a version-controlled retrieval baseline.
 - End-to-end RAG execution with generation quality metrics, abstention accuracy, and generation evaluator calibration.
+- Resumable retrieval and generation evaluation with per-sample checkpoints, atomic persistence, run identity validation, and progress reporting.
 
-Citation quality evaluation, runtime semantic verification, and bounded self-correction are not yet implemented. Generation evaluation is implemented and smoke-tested; a full generation baseline is pending resumable evaluation support. Citation validation currently ensures that references exist in the supplied context; it does not guarantee that the cited text supports every claim.
+Citation quality evaluation, runtime semantic verification, and bounded self-correction are not yet implemented. Generation evaluation and checkpoint resumption are implemented and smoke-tested; a full generation baseline is pending evaluator selection and benchmarking. Citation validation currently ensures that references exist in the supplied context; it does not guarantee that the cited text supports every claim.
 
 ## Architecture
 
@@ -266,7 +267,7 @@ uv run --group evaluation python -m scripts.evaluate_retrieval \
   --output data/evaluation/retrieval-hybrid-k5-semantic.json
 ```
 
-Semantic evaluation runs sequentially and may take considerably longer than deterministic evaluation. The current CLI saves the report after successful completion; checkpointing and resume support are planned. By default, semantic fields are null when no judge is used.
+Semantic evaluation runs sequentially and may take considerably longer than deterministic evaluation. Use the optional checkpointing workflow described below to preserve completed samples. Final reports are exported after successful completion. Semantic fields are null when no judge is used.
 
 Store exploratory reports under the local data directory. Keep selected, reviewed benchmark reports in `evaluation/baselines/`, with one comprehensive baseline per benchmark configuration. Previous baseline revisions remain available in Git history.
 
@@ -319,7 +320,7 @@ Metric eligibility is explicit:
 
 All dataset samples are eligible for abstention evaluation, including adversarial and unanswerable questions. Inapplicable generation metrics are recorded as null, not zero. Reports include metric-specific sample counts and overall and category-level summaries. Interpret the semantic means together with answer coverage and abstention accuracy; a high mean over a small subset may hide missed answers.
 
-RAG latency measures retrieval, context construction, generation, validation, and citation resolution, excluding evaluator calls. Total evaluation duration includes judge scoring and other evaluation work.
+RAG latency measures retrieval, context construction, generation, validation, and citation resolution, excluding evaluator calls. Generation reports include `evaluation_session_duration_seconds` for the current invocation, including evaluator work and resource lifecycle during evaluation, and counts of restored and newly evaluated samples. Per-sample RAG latencies are persisted across checkpoints and aggregated over all completed samples. Historical session durations are not accumulated; the current session duration is not the total wall-clock time of an interrupted benchmark.
 
 ### Running generation evaluation
 
@@ -345,12 +346,13 @@ Omit `--limit` to evaluate all 70 development samples:
 uv run --group evaluation python -m scripts.evaluate_generation \
   --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
   --k 5 \
+  --checkpoint data/evaluation/checkpoints/generation-hybrid-k5.json \
   --output data/evaluation/generation-hybrid-k5.json
 ```
 
-Evaluation currently runs sequentially, stops on an error, and saves its report only after successful completion. Full runs can take hours on local hardware. Incremental checkpoints and resume support are planned before establishing the full generation baseline.
+Evaluation runs sequentially and stops on an error. Full runs can take hours on local hardware, so checkpointing is recommended. The final report is saved after successful completion; a checkpoint preserves each successfully scored sample independently.
 
-The two-sample end-to-end smoke run succeeded with the default 30B judge and an 8192-token output budget. This verifies integration, not benchmark quality. No version-controlled generation baseline has been established yet.
+Two-sample end-to-end smoke runs succeeded with the default 30B judge and with GPT-OSS 20B. The latter also verified interrupted generation evaluation: one result was restored, one was newly evaluated, and the report aggregated both. These runs verify integration, not benchmark quality. No version-controlled generation baseline has been established yet.
 
 ### Generation evaluator calibration
 
@@ -369,17 +371,103 @@ The initial comparison used Ragas 0.4.4, temperature 0.0, provider-default reaso
 | --- | ---: | ---: | --- |
 | qwen3:30b-a3b | 10/10 | 348.74 s | Selected evaluator |
 | qwen3:8b | 8/10 | 563.40 s | Two correctness cases exceeded the output limit |
+| gemma4:26b-a4b | 9/10 | 264.49 s | One correctness case exceeded the output limit |
+| gpt-oss:20b (run 1) | 9/10 | 212.61 s | One correctness score outside the expected range; no execution errors |
+| gpt-oss:20b (run 2) | 10/10 | 164.42 s | All checks passed |
 
-The 30B judge remains the default. Disabling reasoning was faster in a controlled correctness case, but produced false-negative statement classifications; separate end-to-end attempts also encountered token repetition errors. The provider-default reasoning configuration is retained. These limited calibration results do not establish general superiority of one model over another.
+The Qwen3 30B judge remains the default. GPT-OSS 20B also passed all five controlled retrieval calibration cases and is a candidate for independent evaluation, pending validation on manually reviewed development samples. Its bulkhead-architecture correctness score varied across repeated runs (0.6846, 0.9346 in an isolated diagnostic, and 0.8275), despite unchanged configured temperature and answer/reference inputs. Temperature zero is not a guarantee of reproducibility. Disabling reasoning in Qwen was faster in a controlled correctness case but produced false-negative classifications; separate end-to-end attempts also encountered token repetition errors. Provider-default reasoning is retained. These limited calibration results do not establish general superiority of one model over another.
 
 ### Known limitations
 
 - Faithfulness measures grounding in the entire supplied context, not whether each cited passage supports the answer. Citation correctness and completeness require separate evaluation.
 - Answer Correctness depends on reference completeness, statement decomposition, classification, and embedding similarity. Correct additional details may be penalized when absent from the reference.
 - Correctness and Relevancy include raw cosine similarity; their theoretical ranges in the current implementation are [-0.25, 1] and [-1, 1], respectively. They are not percentages of correct claims.
-- The generator and judge currently use the same model family and model tag, so correlated errors and self-evaluation bias are possible. Controlled calibration is necessary but insufficient to establish judge reliability.
+- The default generator and judge use the same model family and model tag, so correlated errors and self-evaluation bias are possible. Controlled calibration is necessary but insufficient to establish judge reliability.
 - Abstention Accuracy measures the decision against the dataset, not the safety of the response. A combined accuracy may mask different rates of false abstention and answering unanswerable questions.
 - Semantic scores are offline evaluation estimates, not runtime verification or security guarantees.
+
+## Resumable evaluation
+
+Both retrieval and generation evaluation support optional JSON checkpoints. Checkpointing is recommended for long-running semantic evaluation. Without a checkpoint, both scripts still report progress and return results as before, but completed samples are not persisted incrementally.
+
+### Start and resume a run
+
+Start a semantic retrieval evaluation using the configured judge:
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_retrieval \
+  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --k 5 \
+  --semantic \
+  --checkpoint data/evaluation/checkpoints/retrieval-hybrid-k5-semantic.json \
+  --output data/evaluation/retrieval-hybrid-k5-semantic.json
+```
+
+If interrupted, rerun with the same evaluation settings and add `--resume`:
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_retrieval \
+  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --k 5 \
+  --semantic \
+  --checkpoint data/evaluation/checkpoints/retrieval-hybrid-k5-semantic.json \
+  --output data/evaluation/retrieval-hybrid-k5-semantic.json \
+  --resume
+```
+
+To resume the full generation evaluation started above:
+
+```bash
+uv run --group evaluation python -m scripts.evaluate_generation \
+  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --k 5 \
+  --checkpoint data/evaluation/checkpoints/generation-hybrid-k5.json \
+  --output data/evaluation/generation-hybrid-k5.json \
+  --resume
+```
+
+If the original generation run used `--limit`, retain the same value when resuming. Likewise, retain any environment overrides, such as `EVALUATION_JUDGE_MODEL=gpt-oss:20b` or the historical retrieval baseline's judge output budget of 4096 tokens. Use a different checkpoint for a new experiment.
+
+| CLI state | Behavior |
+| --- | --- |
+| No checkpoint or resume flag | Evaluate normally, without incremental persistence |
+| New checkpoint path | Persist an empty checkpoint before evaluation begins |
+| Existing checkpoint without `--resume` | Reject to prevent accidental overwrite |
+| `--resume` without a checkpoint or with a missing file | Reject |
+| Invalid or incompatible checkpoint | Reject before initializing evaluation services |
+| Valid partial checkpoint with `--resume` | Restore completed samples and evaluate pending samples |
+| Valid complete checkpoint with `--resume` | Rebuild the final report without initializing retrieval or evaluator services |
+
+### Checkpoint design
+
+The CLI constructs an evaluation run identity and selects the correct typed result model. The shared runner evaluates pending samples sequentially, skips restored samples, and invokes a progress callback with accumulated results in dataset order. The CLI validates and persists the updated checkpoint before reporting progress. Aggregation and final report generation operate over all completed results, including restored ones.
+
+```mermaid
+flowchart TD
+    CLI[Evaluation CLI] --> Identity[Build run identity]
+    Identity --> Checkpoint[Create or load checkpoint]
+    Checkpoint --> Validate[Validate run compatibility]
+    Validate --> Pending[Evaluate pending samples]
+    Pending --> Callback[Progress callback]
+    Callback --> Persist[Atomically persist completed results]
+    Persist --> Pending
+    Validate -->|Already complete| Summary[Aggregate and export report]
+    Persist -->|All samples complete| Summary
+```
+
+The JSON checkpoint contains a schema version, run identity, and typed per-sample results. The identity records the evaluation type, dataset SHA-256, ordered eligible sample IDs, corpus manifest fingerprint, Ragas version, and relevant retrieval, generation, and evaluator settings. Generation includes all selected samples, while retrieval includes only samples with reference evidence.
+
+Checkpoint writes use a temporary file in the destination directory, flush and synchronize the file, then atomically replace the previous checkpoint. This avoids leaving a partially written JSON checkpoint during normal process interruption. Errors in evaluation or persistence are propagated; the last successful checkpoint remains available. If interrupted during a sample, that sample must be evaluated again, but previously persisted samples are not recomputed.
+
+### Operational constraints
+
+- Use a separate checkpoint per experiment and a separate path for the final report. Keep checkpoints and exploratory reports under ignored `data/evaluation/`; only selected baseline reports belong in version control.
+- Use one evaluation process per checkpoint. Concurrent writers and file locking are not supported.
+- Resume validates recorded configuration and dataset identity, not the actual bytes of model artifacts or the current Qdrant index. Do not mutate the index, replace models under the same tag, or change evaluation logic during a run.
+- Checkpoints store endpoint configuration and result contents. Use trusted local paths and avoid embedding credentials in endpoint URLs. Do not place sensitive result files in version control.
+- Checkpoints are per sample, not per metric. Automatic retries and full power-loss durability are not guaranteed.
+- Retain completed checkpoints to regenerate reports without re-running model inference. Generation session duration describes the current invocation only.
+- Compare semantic benchmarks using the same judge and configuration. A change of judge requires a separate semantic baseline; deterministic retrieval metrics can still be compared when retrieval inputs and settings are unchanged.
 
 ## Development utilities
 
@@ -453,19 +541,20 @@ Integration tests use real components where appropriate, including Qdrant throug
 ```text
 evidence-lens/
 ├── .github/                  # CI workflows
-├── data/                     # Local, untracked documents, cache, and reports
+├── data/                     # Local, untracked documents, cache, reports, checkpoints
 ├── evaluation/
 │   ├── baselines/            # Version-controlled benchmark results
 │   ├── datasets/             # Development and held-out test datasets
 │   ├── metrics/              # Retrieval and generation quality metrics
 │   ├── aggregation.py        # Overall and category-level summaries
+│   ├── checkpoint.py         # Run identity validation and atomic persistence
 │   ├── config.py             # Evaluation settings
 │   ├── corpus.json           # Versioned corpus definition
 │   ├── dataset.py            # Dataset loading and validation
 │   ├── embeddings.py         # Evaluator embedding lifecycle
 │   ├── llm.py                # Evaluator LLM lifecycle
 │   ├── models.py             # Evaluation data models
-│   └── runner.py             # Evaluation orchestration
+│   └── runner.py             # Resumable evaluation orchestration
 ├── scripts/                  # Development utilities
 ├── src/evidence_lens/
 │   ├── ingestion/            # Document preparation and ingestion
@@ -487,9 +576,11 @@ evidence-lens/
 
 ## Roadmap
 
-- Resumable evaluation, incremental checkpoints, and per-stage observability.
+- Validate independent evaluator candidates on manually reviewed development samples.
+- Establish reproducible semantic retrieval and generation baselines.
+- Per-stage observability and evaluation reliability improvements.
 - Citation support and completeness evaluation.
-- Reproducible generation and end-to-end quality benchmarks.
+- End-to-end quality benchmarks and held-out evaluation.
 - Retrieval optimization and reranking.
 - Semantic verification, bounded self-correction, and LangGraph orchestration.
 - API, user interface, and production security and operational controls.
