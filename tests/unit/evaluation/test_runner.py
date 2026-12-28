@@ -1,6 +1,7 @@
 import asyncio
+from functools import partial
 from types import SimpleNamespace
-from unittest.mock import call, create_autospec, patch
+from unittest.mock import Mock, call, create_autospec, patch
 from uuid import uuid4
 
 import pytest
@@ -1109,3 +1110,385 @@ def test_evaluate_generation_dataset_stops_on_failure(
     generation_metrics.faithfulness.assert_awaited_once()
     generation_metrics.correctness.assert_awaited_once()
     generation_metrics.relevancy.assert_awaited_once()
+
+
+def make_resume_sample(
+    sample_id: str,
+    answerable: bool = True,
+) -> EvaluationSample:
+    return EvaluationSample(
+        id=sample_id,
+        question=f"Question {sample_id}",
+        category=(QuestionCategory.FACTUAL if answerable else QuestionCategory.UNANSWERABLE),
+        reference_answer="Reference answer" if answerable else None,
+        reference_evidence=(
+            [
+                ReferenceEvidence(
+                    source="sample.pdf",
+                    page_numbers=[1],
+                    text="Reference evidence",
+                )
+            ]
+            if answerable
+            else []
+        ),
+    )
+
+
+@pytest.fixture
+def resume_samples():
+    return [
+        make_resume_sample("q001"),
+        make_resume_sample("q002"),
+        make_resume_sample("q003"),
+    ]
+
+
+@pytest.fixture(
+    params=["retrieval", "generation"],
+    ids=["retrieval", "generation"],
+)
+def resume_runner(request):
+    evaluation_type = request.param
+    options = RetrievalOptions(limit=5)
+
+    if evaluation_type == "retrieval":
+
+        def make_result(sample):
+            return RetrievalEvaluationResult(
+                sample_id=sample.id,
+                category=sample.category,
+                page_precision=0.5,
+                page_recall=1.0,
+                reciprocal_rank=1.0,
+                retrieval_duration_seconds=0.1,
+            )
+
+        runner = partial(
+            evaluate_retrieval_dataset,
+            retriever=create_autospec(
+                Retriever,
+                instance=True,
+                spec_set=True,
+            ),
+            options=options,
+        )
+
+    else:
+
+        def make_result(sample):
+            answerable = sample.reference_answer is not None
+
+            return GenerationEvaluationResult(
+                sample_id=sample.id,
+                category=sample.category,
+                answer=("Generated answer" if answerable else "Insufficient context"),
+                answerable=answerable,
+                abstained=not answerable,
+                faithfulness=1.0 if answerable else None,
+                answer_correctness=1.0 if answerable else None,
+                answer_relevancy=1.0 if answerable else None,
+                abstention_accuracy=1.0,
+                rag_duration_seconds=0.1,
+            )
+
+        runner = partial(
+            evaluate_generation_dataset,
+            rag_pipeline=create_autospec(
+                RAGPipeline,
+                instance=True,
+                spec_set=True,
+            ),
+            options=options,
+            evaluator_llm=create_autospec(
+                InstructorBaseRagasLLM,
+                instance=True,
+                spec_set=True,
+            ),
+            evaluator_embeddings=create_autospec(
+                OpenAIEmbeddings,
+                instance=True,
+                spec_set=True,
+            ),
+        )
+
+    def evaluate_sample(sample, **kwargs):
+        return make_result(sample)
+
+    with patch(
+        f"evaluation.runner.evaluate_{evaluation_type}_sample",
+        autospec=True,
+        side_effect=evaluate_sample,
+    ) as evaluator:
+        yield runner, evaluator, make_result
+
+
+def test_resume_dataset_skips_completed_samples(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+
+    completed = [
+        make_result(resume_samples[2]),
+        make_result(resume_samples[0]),
+    ]
+
+    original_completed = completed.copy()
+
+    results = asyncio.run(
+        runner(
+            samples=resume_samples,
+            completed_results=completed,
+        )
+    )
+
+    assert [result.sample_id for result in results] == [
+        "q001",
+        "q002",
+        "q003",
+    ]
+
+    assert results[0] is completed[1]
+    assert results[2] is completed[0]
+
+    assert evaluator.await_count == 1
+    assert evaluator.await_args.args[0] == resume_samples[1]
+
+    assert completed == original_completed
+
+
+def test_resume_dataset_handles_complete_checkpoint(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+    on_progress = Mock()
+
+    completed = [make_result(sample) for sample in reversed(resume_samples)]
+
+    results = asyncio.run(
+        runner(
+            samples=resume_samples,
+            completed_results=completed,
+            on_progress=on_progress,
+        )
+    )
+
+    assert [result.sample_id for result in results] == [
+        "q001",
+        "q002",
+        "q003",
+    ]
+
+    evaluator.assert_not_awaited()
+    on_progress.assert_not_called()
+
+
+def test_resume_dataset_reports_incremental_progress(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, _ = resume_runner
+    on_progress = Mock()
+
+    results = asyncio.run(
+        runner(
+            samples=resume_samples,
+            on_progress=on_progress,
+        )
+    )
+
+    snapshots = [invocation.args[0] for invocation in on_progress.call_args_list]
+
+    assert snapshots == [
+        results[:1],
+        results[:2],
+        results[:3],
+    ]
+
+    assert evaluator.await_count == 3
+    assert on_progress.call_count == 3
+
+    assert len({id(snapshot) for snapshot in snapshots}) == 3
+
+
+def test_resume_dataset_progress_includes_restored_results(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+    on_progress = Mock()
+
+    completed = [make_result(resume_samples[2])]
+
+    results = asyncio.run(
+        runner(
+            samples=resume_samples,
+            completed_results=completed,
+            on_progress=on_progress,
+        )
+    )
+
+    assert on_progress.call_args_list == [
+        call([results[0], results[2]]),
+        call(results),
+    ]
+
+    assert evaluator.await_count == 2
+
+
+def test_resume_dataset_rejects_duplicate_completed_results(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+    on_progress = Mock()
+
+    result = make_result(resume_samples[0])
+
+    with pytest.raises(ValueError, match="Duplicate completed result"):
+        asyncio.run(
+            runner(
+                samples=resume_samples,
+                completed_results=[result, result],
+                on_progress=on_progress,
+            )
+        )
+
+    evaluator.assert_not_awaited()
+    on_progress.assert_not_called()
+
+
+def test_resume_dataset_rejects_unknown_completed_result(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+
+    unknown = make_result(make_resume_sample("unknown-sample"))
+
+    with pytest.raises(ValueError, match="does not belong"):
+        asyncio.run(
+            runner(
+                samples=resume_samples,
+                completed_results=[unknown],
+            )
+        )
+
+    evaluator.assert_not_awaited()
+
+
+def test_resume_dataset_rejects_unexpected_evaluation_result(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+    on_progress = Mock()
+
+    evaluator.side_effect = None
+    evaluator.return_value = make_result(resume_samples[1])
+
+    with pytest.raises(ValueError, match="Expected result for sample_id"):
+        asyncio.run(
+            runner(
+                samples=resume_samples,
+                on_progress=on_progress,
+            )
+        )
+
+    assert evaluator.await_count == 1
+    on_progress.assert_not_called()
+
+
+def test_resume_dataset_stops_on_evaluation_failure(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, make_result = resume_runner
+    on_progress = Mock()
+
+    first_result = make_result(resume_samples[0])
+
+    evaluator.side_effect = [
+        first_result,
+        RuntimeError("Evaluation failed"),
+    ]
+
+    with pytest.raises(RuntimeError, match="Evaluation failed"):
+        asyncio.run(
+            runner(
+                samples=resume_samples,
+                on_progress=on_progress,
+            )
+        )
+
+    assert evaluator.await_count == 2
+    on_progress.assert_called_once_with([first_result])
+
+
+def test_resume_dataset_stops_on_progress_callback_failure(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, _ = resume_runner
+
+    on_progress = Mock(
+        side_effect=OSError("Checkpoint write failed"),
+    )
+
+    with pytest.raises(OSError, match="Checkpoint write failed"):
+        asyncio.run(
+            runner(
+                samples=resume_samples,
+                on_progress=on_progress,
+            )
+        )
+
+    assert evaluator.await_count == 1
+    assert on_progress.call_count == 1
+
+
+def test_resume_dataset_handles_empty_dataset(
+    resume_runner,
+):
+    runner, evaluator, _ = resume_runner
+    on_progress = Mock()
+
+    results = asyncio.run(
+        runner(
+            samples=[],
+            completed_results=[],
+            on_progress=on_progress,
+        )
+    )
+
+    assert results == []
+
+    evaluator.assert_not_awaited()
+    on_progress.assert_not_called()
+
+
+def test_resume_dataset_callback_cannot_modify_accumulated_list(
+    resume_runner,
+    resume_samples,
+):
+    runner, evaluator, _ = resume_runner
+
+    def clear_snapshot(results):
+        results.clear()
+
+    results = asyncio.run(
+        runner(
+            samples=resume_samples,
+            on_progress=clear_snapshot,
+        )
+    )
+
+    assert [result.sample_id for result in results] == [
+        "q001",
+        "q002",
+        "q003",
+    ]
+
+    assert evaluator.await_count == 3
