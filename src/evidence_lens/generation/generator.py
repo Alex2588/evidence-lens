@@ -15,6 +15,7 @@ class AnswerGenerator:
         context_window: int,
         max_output_tokens: int,
         temperature: float,
+        reasoning: bool,
     ) -> None:
         if context_window <= 0:
             raise ValueError("Context window must be at least 1")
@@ -37,7 +38,7 @@ class AnswerGenerator:
             num_ctx=context_window,
             num_predict=max_output_tokens,
             temperature=temperature,
-            reasoning=False,
+            reasoning=reasoning,
         )
         self._llm = llm.with_structured_output(
             GeneratedAnswer, method="json_schema", include_raw=False

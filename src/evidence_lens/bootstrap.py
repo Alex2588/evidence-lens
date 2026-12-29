@@ -85,6 +85,7 @@ def bootstrap() -> Generator[ApplicationServices, None, None]:
             context_window=settings.llm_context_window,
             max_output_tokens=settings.llm_max_output_tokens,
             temperature=settings.llm_temperature,
+            reasoning=settings.llm_reasoning,
         )
 
         ingestion_service = DocumentIngestionService(

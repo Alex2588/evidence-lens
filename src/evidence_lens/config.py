@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = Field(default=4096, ge=1)
     context_max_tokens: int = Field(default=8192, ge=1)
     llm_temperature: float = Field(default=0.0, ge=0.0)
+    llm_reasoning: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

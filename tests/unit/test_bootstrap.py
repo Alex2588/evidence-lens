@@ -29,6 +29,7 @@ def settings(tmp_path):
         llm_max_output_tokens=512,
         llm_temperature=0.2,
         context_max_tokens=1024,
+        llm_reasoning=True,
     )
 
 
@@ -174,6 +175,7 @@ def test_bootstrap_composes_answer_generator(components, settings):
             context_window=settings.llm_context_window,
             max_output_tokens=settings.llm_max_output_tokens,
             temperature=settings.llm_temperature,
+            reasoning=settings.llm_reasoning,
         )
 
 

@@ -26,6 +26,7 @@ def generator_config():
         "context_window": 1000,
         "max_output_tokens": 200,
         "temperature": 0.0,
+        "reasoning": True,
     }
 
 
@@ -100,7 +101,7 @@ def test_generator_initializes_llm_with_supplied_configuration(
         num_ctx=generator_config["context_window"],
         num_predict=generator_config["max_output_tokens"],
         temperature=generator_config["temperature"],
-        reasoning=False,
+        reasoning=True,
     )
 
 
