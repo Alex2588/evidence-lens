@@ -91,6 +91,7 @@ async def main() -> None:
             "context_window": settings.llm_context_window,
             "max_output_tokens": settings.llm_max_output_tokens,
             "context_max_tokens": settings.context_max_tokens,
+            "reasoning": settings.llm_reasoning,
         },
         "retrieval": {
             "ollama_base_url": settings.ollama_base_url,
