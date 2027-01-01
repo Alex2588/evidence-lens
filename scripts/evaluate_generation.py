@@ -24,6 +24,7 @@ from evaluation.llm import initialize_evaluator_llm
 from evaluation.models import (
     EvaluationCheckpoint,
     EvaluationRunIdentity,
+    FaithfulnessVariant,
     GenerationEvaluationResult,
 )
 from evaluation.runner import evaluate_generation_dataset
@@ -47,6 +48,13 @@ async def main() -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--faithfulness-variant",
+        type=FaithfulnessVariant,
+        choices=list(FaithfulnessVariant),
+        default=FaithfulnessVariant.STANDARD,
+        help="Faithfulness evaluation strategy",
+    )
 
     args = parser.parse_args()
 
@@ -83,6 +91,7 @@ async def main() -> None:
         "k": args.k,
         "sample_limit": args.limit,
         "reasoning_effort": evaluation_settings.judge_reasoning_effort,
+        "faithfulness_variant": args.faithfulness_variant.value,
         "generator": {
             "model": settings.llm_model,
             "base_url": settings.ollama_base_url,
@@ -145,6 +154,7 @@ async def main() -> None:
     print(f"Generator: {settings.llm_model}")
     print(f"Evaluator: {evaluation_settings.judge_model}")
     print(f"Evaluator embeddings: {evaluation_settings.embedding_model}")
+    print(f"Faithfulness variant: {args.faithfulness_variant.value}")
 
     if checkpoint_path is not None:
         print(f"Checkpoint: {checkpoint_path}")
@@ -197,6 +207,7 @@ async def main() -> None:
                 evaluator_embeddings=evaluator_embeddings,
                 completed_results=completed_results,
                 on_progress=on_progress,
+                faithfulness_variant=args.faithfulness_variant,
             )
 
     session_duration_seconds = perf_counter() - start
