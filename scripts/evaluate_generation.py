@@ -33,7 +33,7 @@ from evidence_lens.config import get_settings
 from evidence_lens.models import RetrievalOptions
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_DEFAULT_DATASET = _PROJECT_ROOT / "evaluation/datasets/aws-reliability/v1/dev.jsonl"
+_DEFAULT_DATASET = _PROJECT_ROOT / "evaluation/datasets/aws-reliability/v2/dev.jsonl"
 _CORPUS_MANIFEST = _PROJECT_ROOT / "evaluation/corpus.json"
 
 

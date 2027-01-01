@@ -170,6 +170,15 @@ EvidenceLens uses a versioned golden dataset based on five AWS reliability white
 
 The development dataset is used for iterative optimization. The held-out test dataset is reserved for independent evaluation of selected configurations.
 
+### Dataset versioning
+
+- `v1` — Original development and held-out test datasets.
+- `v2` — Revised development dataset with improved reference answers
+  and question specificity. Preserves sample IDs, categories,
+  reference evidence, and abstention labels.
+
+The held-out test dataset remains unchanged in v1.
+
 ### Metrics
 
 | Metric | Implementation | Purpose |
@@ -250,7 +259,7 @@ Run deterministic evaluation without an LLM judge:
 ```bash
 QDRANT_COLLECTION=evidence_lens \
 uv run --group evaluation python -m scripts.evaluate_retrieval \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --output data/evaluation/retrieval-hybrid-k5.json
 ```
@@ -261,7 +270,7 @@ To include semantic metrics, enable `--semantic`. Configure the evaluator using 
 QDRANT_COLLECTION=evidence_lens \
 EVALUATION_JUDGE_MAX_OUTPUT_TOKENS=4096 \
 uv run --group evaluation python -m scripts.evaluate_retrieval \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --semantic \
   --output data/evaluation/retrieval-hybrid-k5-semantic.json
@@ -334,7 +343,7 @@ Run a small end-to-end smoke evaluation first:
 
 ```bash
 uv run --group evaluation python -m scripts.evaluate_generation \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --limit 2 \
   --output data/evaluation/generation-smoke.json
@@ -344,7 +353,7 @@ Omit `--limit` to evaluate all 70 development samples:
 
 ```bash
 uv run --group evaluation python -m scripts.evaluate_generation \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --checkpoint data/evaluation/checkpoints/generation-hybrid-k5.json \
   --output data/evaluation/generation-hybrid-k5.json
@@ -396,7 +405,7 @@ Start a semantic retrieval evaluation using the configured judge:
 
 ```bash
 uv run --group evaluation python -m scripts.evaluate_retrieval \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --semantic \
   --checkpoint data/evaluation/checkpoints/retrieval-hybrid-k5-semantic.json \
@@ -407,7 +416,7 @@ If interrupted, rerun with the same evaluation settings and add `--resume`:
 
 ```bash
 uv run --group evaluation python -m scripts.evaluate_retrieval \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --semantic \
   --checkpoint data/evaluation/checkpoints/retrieval-hybrid-k5-semantic.json \
@@ -419,7 +428,7 @@ To resume the full generation evaluation started above:
 
 ```bash
 uv run --group evaluation python -m scripts.evaluate_generation \
-  --dataset evaluation/datasets/aws-reliability/v1/dev.jsonl \
+  --dataset evaluation/datasets/aws-reliability/v2/dev.jsonl \
   --k 5 \
   --checkpoint data/evaluation/checkpoints/generation-hybrid-k5.json \
   --output data/evaluation/generation-hybrid-k5.json \
