@@ -22,6 +22,7 @@ from evaluation.metrics.retrieval import (
 )
 from evaluation.models import (
     EvaluationSample,
+    FaithfulnessVariant,
     GenerationEvaluationResult,
     RetrievalEvaluationResult,
 )
@@ -130,6 +131,8 @@ async def evaluate_generation_sample(
     options: RetrievalOptions,
     evaluator_llm: InstructorBaseRagasLLM,
     evaluator_embeddings: OpenAIEmbeddings,
+    *,
+    faithfulness_variant: FaithfulnessVariant = FaithfulnessVariant.STANDARD,
 ) -> GenerationEvaluationResult:
     start = time.perf_counter()
     execution = rag_pipeline.execute(
@@ -154,6 +157,7 @@ async def evaluate_generation_sample(
             answer=answer,
             retrieved_contexts=retrieved_contexts,
             evaluator_llm=evaluator_llm,
+            variant=faithfulness_variant,
         )
         answer_relevancy = await calculate_answer_relevancy(
             question=sample.question,
@@ -194,6 +198,7 @@ async def evaluate_generation_dataset(
     *,
     completed_results: list[GenerationEvaluationResult] | None = None,
     on_progress: Callable[[list[GenerationEvaluationResult]], None] | None = None,
+    faithfulness_variant: FaithfulnessVariant = FaithfulnessVariant.STANDARD,
 ) -> list[GenerationEvaluationResult]:
     evaluate_sample = partial(
         evaluate_generation_sample,
@@ -201,6 +206,7 @@ async def evaluate_generation_dataset(
         options=options,
         evaluator_llm=evaluator_llm,
         evaluator_embeddings=evaluator_embeddings,
+        faithfulness_variant=faithfulness_variant,
     )
     return await _evaluate_dataset(
         samples=samples,

@@ -1,10 +1,16 @@
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import create_autospec, patch
 
 import pytest
 from ragas.embeddings import OpenAIEmbeddings
 from ragas.llms import InstructorBaseRagasLLM
+from ragas.metrics.collections.faithfulness.util import (
+    NLIStatementOutput,
+    StatementFaithfulnessAnswer,
+    StatementGeneratorOutput,
+)
 
 from evaluation.metrics.generation import (
     calculate_abstention_accuracy,
@@ -12,6 +18,7 @@ from evaluation.metrics.generation import (
     calculate_answer_relevancy,
     calculate_faithfulness,
 )
+from evaluation.models import FaithfulnessVariant
 
 _MODULE = "evaluation.metrics.generation"
 
@@ -225,7 +232,10 @@ def test_metric_propagates_evaluation_error(metric):
 # Faithfulness
 
 
-def test_faithfulness_returns_zero_for_empty_context(evaluator_llm):
+@pytest.mark.parametrize(
+    "variant", [FaithfulnessVariant.STANDARD, FaithfulnessVariant.QUESTION_AWARE]
+)
+def test_faithfulness_returns_zero_for_empty_context(evaluator_llm, variant):
     with patch(f"{_MODULE}.Faithfulness", autospec=True) as scorer_class:
         result = asyncio.run(
             calculate_faithfulness(
@@ -233,11 +243,155 @@ def test_faithfulness_returns_zero_for_empty_context(evaluator_llm):
                 answer=_ANSWER,
                 retrieved_contexts=[],
                 evaluator_llm=evaluator_llm,
+                variant=variant,
             )
         )
 
     assert result == 0.0
     scorer_class.assert_not_called()
+    evaluator_llm.agenerate.assert_not_awaited()
+
+
+# Question-aware faithfulness
+
+
+def _question_aware_score(evaluator_llm, **overrides):
+    arguments = {
+        "question": "What are the recovery target and owner of Document Index?",
+        "answer": "The target is 60 minutes and the owner is Search.",
+        "retrieved_contexts": _CONTEXTS,
+        "evaluator_llm": evaluator_llm,
+        "variant": FaithfulnessVariant.QUESTION_AWARE,
+        **overrides,
+    }
+    return asyncio.run(calculate_faithfulness(**arguments))
+
+
+def _verdicts(statements, values):
+    return NLIStatementOutput(
+        statements=[
+            StatementFaithfulnessAnswer(statement=text, reason="Test verdict", verdict=value)
+            for text, value in zip(statements, values, strict=True)
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [([1, 1], 1.0), ([0, 0], 0.0), ([1, 0], 0.5), ([0, 1], 0.5)],
+)
+def test_question_aware_faithfulness_scores_verdicts(evaluator_llm, values, expected):
+    evaluator_llm.agenerate.side_effect = [
+        StatementGeneratorOutput(statements=_CONTEXTS),
+        _verdicts(_CONTEXTS, values),
+    ]
+
+    assert _question_aware_score(evaluator_llm) == pytest.approx(expected)
+    assert evaluator_llm.agenerate.await_count == 2
+
+
+def test_question_aware_faithfulness_forwards_question_and_evidence(evaluator_llm):
+    statements = ["Document Index must recover within an hour."]
+    evaluator_llm.agenerate.side_effect = [
+        StatementGeneratorOutput(statements=statements),
+        _verdicts(statements, [1]),
+    ]
+
+    _question_aware_score(evaluator_llm, question=_QUESTION, answer=_ANSWER)
+
+    extraction, verification = evaluator_llm.agenerate.await_args_list
+    extraction_prompt, extraction_schema = extraction.args
+    verification_prompt, verification_schema = verification.args
+    assert extraction_schema is StatementGeneratorOutput
+    assert verification_schema is NLIStatementOutput
+    assert _QUESTION in extraction_prompt
+    assert _ANSWER in extraction_prompt
+    assert statements[0] in verification_prompt
+    # RAGAS serializes the question/evidence JSON string inside its own input JSON.
+    context = json.dumps(
+        {"question": _QUESTION, "retrieved_context": "\n".join(_CONTEXTS)},
+        ensure_ascii=False,
+    )
+    assert json.dumps(context) in verification_prompt
+
+
+@pytest.mark.parametrize("field", ["question", "answer"])
+def test_question_aware_faithfulness_rejects_blank_input(evaluator_llm, field):
+    with pytest.raises(ValueError, match=f"The {field} is empty"):
+        _question_aware_score(evaluator_llm, **{field: " \t\n"})
+
+    evaluator_llm.agenerate.assert_not_awaited()
+
+
+def test_question_aware_faithfulness_rejects_empty_statements(evaluator_llm):
+    evaluator_llm.agenerate.return_value = StatementGeneratorOutput(statements=[])
+
+    with pytest.raises(ValueError, match="no statements"):
+        _question_aware_score(evaluator_llm)
+
+    evaluator_llm.agenerate.assert_awaited_once()
+
+
+@pytest.mark.parametrize("stage", ["extraction", "verification"])
+def test_question_aware_faithfulness_rejects_wrong_output_type(evaluator_llm, stage):
+    if stage == "extraction":
+        evaluator_llm.agenerate.side_effect = [object()]
+        expected_type = "StatementGeneratorOutput"
+    else:
+        evaluator_llm.agenerate.side_effect = [
+            StatementGeneratorOutput(statements=_CONTEXTS),
+            object(),
+        ]
+        expected_type = "NLIStatementOutput"
+
+    with pytest.raises(RuntimeError, match=expected_type):
+        _question_aware_score(evaluator_llm)
+
+
+@pytest.mark.parametrize(
+    "returned",
+    [
+        [],
+        _CONTEXTS[:1],
+        [*_CONTEXTS, "Unexpected statement."],
+        _CONTEXTS[::-1],
+        [_CONTEXTS[0], "Document Index is owned by Finance."],
+        [_CONTEXTS[0], _CONTEXTS[0]],
+    ],
+    ids=["empty", "missing", "additional", "reordered", "modified", "duplicate"],
+)
+def test_question_aware_faithfulness_rejects_mismatched_statements(evaluator_llm, returned):
+    evaluator_llm.agenerate.side_effect = [
+        StatementGeneratorOutput(statements=_CONTEXTS),
+        _verdicts(returned, [1] * len(returned)),
+    ]
+
+    with pytest.raises(ValueError, match="statements"):
+        _question_aware_score(evaluator_llm)
+
+
+@pytest.mark.parametrize("invalid", [-1, 2])
+def test_question_aware_faithfulness_rejects_non_binary_verdict(evaluator_llm, invalid):
+    evaluator_llm.agenerate.side_effect = [
+        StatementGeneratorOutput(statements=_CONTEXTS),
+        _verdicts(_CONTEXTS, [1, invalid]),
+    ]
+
+    with pytest.raises(ValueError, match="non-binary"):
+        _question_aware_score(evaluator_llm)
+
+
+@pytest.mark.parametrize("stage", ["extraction", "verification"])
+def test_question_aware_faithfulness_propagates_evaluator_error(evaluator_llm, stage):
+    error = RuntimeError("Evaluator unavailable")
+    responses = [StatementGeneratorOutput(statements=_CONTEXTS)] if stage == "verification" else []
+    evaluator_llm.agenerate.side_effect = [*responses, error]
+
+    with pytest.raises(RuntimeError) as exc:
+        _question_aware_score(evaluator_llm)
+
+    assert exc.value is error
+    assert evaluator_llm.agenerate.await_count == len(responses) + 1
 
 
 # Answer Correctness

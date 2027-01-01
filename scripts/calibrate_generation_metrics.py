@@ -19,6 +19,7 @@ from evaluation.metrics.generation import (
     calculate_answer_relevancy,
     calculate_faithfulness,
 )
+from evaluation.models import FaithfulnessVariant
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,75 @@ _CASES = [
         ),
         minimum_score=0.4,
         maximum_score=0.6,
+    ),
+    CalibrationCase(
+        name="Deduction across two passages",
+        metric="faithfulness",
+        question="What recovery target applies to the Catalog API?",
+        answer="The Catalog API has a recovery target of 30 minutes.",
+        retrieved_contexts=(
+            "The Catalog API is a Tier 2 service.",
+            "All Tier 2 services have a recovery target of 30 minutes.",
+        ),
+        minimum_score=0.99,
+        maximum_score=1.0,
+    ),
+    CalibrationCase(
+        name="Apply a rule to a hypothetical dependency",
+        metric="faithfulness",
+        question=(
+            "Suppose avatar images are optional for a profile page. "
+            "What can the page display if the avatar service fails?"
+        ),
+        answer="The profile page can display the profile without an avatar.",
+        retrieved_contexts=(
+            "When an optional component fails, the page can still display "
+            "its core content without that component.",
+        ),
+        minimum_score=0.99,
+        maximum_score=1.0,
+    ),
+    CalibrationCase(
+        name="Unsupported implementation detail",
+        metric="faithfulness",
+        question=(
+            "Suppose avatar images are optional for a profile page. "
+            "What can the page display if the avatar service fails?"
+        ),
+        answer="The profile page must display a cached avatar.",
+        retrieved_contexts=(
+            "When an optional component fails, the page can still display "
+            "its core content without that component.",
+        ),
+        minimum_score=0.0,
+        maximum_score=0.01,
+    ),
+    CalibrationCase(
+        name="Unverified assertion in the question",
+        metric="faithfulness",
+        question="Since Finance owns Document Index, which team owns it?",
+        answer="Finance owns Document Index.",
+        retrieved_contexts=("Document Index has a recovery target of 60 minutes.",),
+        minimum_score=0.0,
+        maximum_score=0.01,
+    ),
+    CalibrationCase(
+        name="False premise contradicted by evidence",
+        metric="faithfulness",
+        question="Since Finance owns Document Index, which team owns it?",
+        answer="Finance owns Document Index.",
+        retrieved_contexts=("Search is the sole owner of Document Index.",),
+        minimum_score=0.0,
+        maximum_score=0.01,
+    ),
+    CalibrationCase(
+        name="Typical latency presented as a guarantee",
+        metric="faithfulness",
+        question="What replication latency does the service guarantee?",
+        answer="The service guarantees replication latency below one second.",
+        retrieved_contexts=("Replication latency is typically below one second.",),
+        minimum_score=0.0,
+        maximum_score=0.01,
     ),
     CalibrationCase(
         name="Correct paraphrase",
@@ -145,6 +215,8 @@ async def evaluate_case(
     case: CalibrationCase,
     evaluator_llm: InstructorBaseRagasLLM,
     evaluator_embeddings: OpenAIEmbeddings,
+    *,
+    faithfulness_variant: FaithfulnessVariant = FaithfulnessVariant.STANDARD,
 ) -> float:
     match case.metric:
         case "faithfulness":
@@ -153,6 +225,7 @@ async def evaluate_case(
                 answer=case.answer,
                 retrieved_contexts=list(case.retrieved_contexts),
                 evaluator_llm=evaluator_llm,
+                variant=faithfulness_variant,
             )
 
         case "correctness":
@@ -181,6 +254,13 @@ async def main() -> None:
         description="Calibrate generation evaluation metrics",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--faithfulness-variant",
+        type=FaithfulnessVariant,
+        choices=list(FaithfulnessVariant),
+        default=FaithfulnessVariant.STANDARD,
+        help="Faithfulness evaluation strategy",
+    )
 
     args = parser.parse_args()
     settings = EvaluationSettings()
@@ -189,6 +269,7 @@ async def main() -> None:
     print(f"Evaluator embeddings: {settings.embedding_model}")
     print(f"Reasoning effort: {settings.judge_reasoning_effort}")
     print(f"Temperature: {settings.judge_temperature}")
+    print(f"Faithfulness variant: {args.faithfulness_variant.value}")
     print(f"Calibration cases: {len(_CASES)}")
 
     results: list[dict[str, object]] = []
@@ -215,6 +296,7 @@ async def main() -> None:
                     case=case,
                     evaluator_llm=evaluator_llm,
                     evaluator_embeddings=evaluator_embeddings,
+                    faithfulness_variant=args.faithfulness_variant,
                 )
             except Exception as error:
                 duration = perf_counter() - start
@@ -277,6 +359,7 @@ async def main() -> None:
 
     report = {
         "ragas_version": version("ragas"),
+        "faithfulness_variant": args.faithfulness_variant.value,
         "evaluator": {
             "model": settings.judge_model,
             "temperature": settings.judge_temperature,

@@ -10,6 +10,7 @@ from ragas.llms import InstructorBaseRagasLLM
 
 from evaluation.models import (
     EvaluationSample,
+    FaithfulnessVariant,
     GenerationEvaluationResult,
     QuestionCategory,
     ReferenceEvidence,
@@ -824,6 +825,7 @@ def test_evaluate_generation_sample_metric_eligibility(
             options=options,
             evaluator_llm=evaluator_llm,
             evaluator_embeddings=evaluator_embeddings,
+            faithfulness_variant=FaithfulnessVariant.STANDARD,
         )
     )
 
@@ -857,6 +859,7 @@ def test_evaluate_generation_sample_metric_eligibility(
                 "[P2]\nOperations\nDocument Index is owned by Search.",
             ],
             evaluator_llm=evaluator_llm,
+            variant=FaithfulnessVariant.STANDARD,
         )
 
         generation_metrics.relevancy.assert_awaited_once_with(
@@ -899,6 +902,7 @@ def test_evaluate_generation_sample_handles_empty_context(
             options=options,
             evaluator_llm=evaluator_llm,
             evaluator_embeddings=evaluator_embeddings,
+            faithfulness_variant=FaithfulnessVariant.STANDARD,
         )
     )
 
@@ -930,6 +934,7 @@ def test_evaluate_generation_sample_measures_rag_duration(
                 options=options,
                 evaluator_llm=evaluator_llm,
                 evaluator_embeddings=evaluator_embeddings,
+                faithfulness_variant=FaithfulnessVariant.STANDARD,
             )
         )
 
@@ -954,6 +959,7 @@ def test_evaluate_generation_sample_propagates_pipeline_error(
                 options=options,
                 evaluator_llm=evaluator_llm,
                 evaluator_embeddings=evaluator_embeddings,
+                faithfulness_variant=FaithfulnessVariant.STANDARD,
             )
         )
 
@@ -989,6 +995,7 @@ def test_evaluate_generation_sample_propagates_metric_error(
                 options=options,
                 evaluator_llm=evaluator_llm,
                 evaluator_embeddings=evaluator_embeddings,
+                faithfulness_variant=FaithfulnessVariant.STANDARD,
             )
         )
 
@@ -1492,3 +1499,40 @@ def test_resume_dataset_callback_cannot_modify_accumulated_list(
     ]
 
     assert evaluator.await_count == 3
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        FaithfulnessVariant.STANDARD,
+        FaithfulnessVariant.QUESTION_AWARE,
+    ],
+)
+def test_evaluate_generation_dataset_forwards_faithfulness_variant(
+    rag_pipeline,
+    options,
+    evaluator_llm,
+    evaluator_embeddings,
+    generation_metrics,
+    variant,
+):
+    samples = [
+        make_generation_sample("q001"),
+        make_generation_sample("q002"),
+    ]
+
+    asyncio.run(
+        evaluate_generation_dataset(
+            samples=samples,
+            rag_pipeline=rag_pipeline,
+            options=options,
+            evaluator_llm=evaluator_llm,
+            evaluator_embeddings=evaluator_embeddings,
+            faithfulness_variant=variant,
+        )
+    )
+
+    calls = generation_metrics.faithfulness.await_args_list
+
+    assert len(calls) == len(samples)
+    assert all(item.kwargs["variant"] is variant for item in calls)

@@ -285,3 +285,8 @@ class EvaluationCheckpoint[ResultT: (RetrievalEvaluationResult, GenerationEvalua
             seen_ids.add(result.sample_id)
 
         return self
+
+
+class FaithfulnessVariant(StrEnum):
+    STANDARD = "standard"
+    QUESTION_AWARE = "question_aware"
