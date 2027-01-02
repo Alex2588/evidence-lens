@@ -1,0 +1,720 @@
+{
+    "dataset": "evaluation/datasets/aws-reliability/v2/dev.jsonl",
+    "dataset_sha256": "6960c9d8e61fe68cd12a676863493e39001e5068a5e4958cb77f8cc5526a19c9",
+    "corpus_manifest_sha256": "8e6a33a4b2e36a8e1b3506908fe08d3addb6153deb8169c67fe04b8eb0c33698",
+    "ragas_version": "0.4.4",
+    "k": 5,
+    "semantic_evaluation": true,
+    "retrieval": {
+        "ollama_base_url": "http://localhost:11434",
+        "qdrant_url": "http://localhost:6333",
+        "qdrant_collection": "evidence_lens",
+        "embedding_model": "qwen3-embedding:4b",
+        "embedding_tokenizer": "Qwen/Qwen3-Embedding-4B",
+        "embedding_dimensions": 2560,
+        "chunk_max_tokens": 512,
+        "hybrid_prefetch_limit": 20
+    },
+    "evaluator": {
+        "judge_model": "qwen4:35b-a3b",
+        "judge_base_url": "http://localhost:11434",
+        "judge_temperature": 0.0,
+        "judge_context_window": 32768,
+        "judge_max_output_tokens": 8192,
+        "judge_reasoning_effort": null
+    },
+    "total_samples": 70,
+    "evaluated_samples": 61,
+    "skipped_samples": 9,
+    "overall": {
+        "sample_count": 61,
+        "mean_page_precision": 0.19574669410734985,
+        "mean_page_recall": 0.8715846994535519,
+        "mean_reciprocal_rank": 0.7896174863387978,
+        "mean_retrieval_duration_seconds": 0.09251687706488215,
+        "p50_retrieval_duration_seconds": 0.09390408299805131,
+        "p95_retrieval_duration_seconds": 0.10082583299663384,
+        "mean_context_precision": 0.8329462658932717,
+        "mean_context_recall": 0.9644808743169399
+    },
+    "by_category": {
+        "factual": {
+            "sample_count": 17,
+            "mean_page_precision": 0.18221288515406162,
+            "mean_page_recall": 0.9411764705882353,
+            "mean_reciprocal_rank": 0.7990196078431373,
+            "mean_retrieval_duration_seconds": 0.09202659811810865,
+            "p50_retrieval_duration_seconds": 0.09255483400193043,
+            "p95_retrieval_duration_seconds": 0.09618824219505769,
+            "mean_context_precision": 0.8822712417662057,
+            "mean_context_recall": 0.9803921568627451
+        },
+        "semantic": {
+            "sample_count": 14,
+            "mean_page_precision": 0.14203514739229026,
+            "mean_page_recall": 0.9285714285714286,
+            "mean_reciprocal_rank": 0.8571428571428571,
+            "mean_retrieval_duration_seconds": 0.09247398792649619,
+            "p50_retrieval_duration_seconds": 0.09281277050467907,
+            "p95_retrieval_duration_seconds": 0.09823839999589837,
+            "mean_context_precision": 0.7829365078980886,
+            "mean_context_recall": 1.0
+        },
+        "intra_document": {
+            "sample_count": 10,
+            "mean_page_precision": 0.29369047619047617,
+            "mean_page_recall": 0.8666666666666667,
+            "mean_reciprocal_rank": 0.8333333333333334,
+            "mean_retrieval_duration_seconds": 0.09053474599932088,
+            "p50_retrieval_duration_seconds": 0.09383908349263947,
+            "p95_retrieval_duration_seconds": 0.10014521425255225,
+            "mean_context_precision": 0.7966666666370972,
+            "mean_context_recall": 0.9416666666666667
+        },
+        "cross_document": {
+            "sample_count": 10,
+            "mean_page_precision": 0.21528499278499277,
+            "mean_page_recall": 0.75,
+            "mean_reciprocal_rank": 0.675,
+            "mean_retrieval_duration_seconds": 0.09598994999978458,
+            "p50_retrieval_duration_seconds": 0.09580043800087878,
+            "p95_retrieval_duration_seconds": 0.09966807704840903,
+            "mean_context_precision": 0.7811111110784351,
+            "mean_context_recall": 0.875
+        },
+        "comparative": {
+            "sample_count": 7,
+            "mean_page_precision": 0.2316893424036281,
+            "mean_page_recall": 1.0,
+            "mean_reciprocal_rank": 0.9285714285714286,
+            "mean_retrieval_duration_seconds": 0.08807799414041385,
+            "p50_retrieval_duration_seconds": 0.09121458399749827,
+            "p95_retrieval_duration_seconds": 0.0976254043969675,
+            "mean_context_precision": 0.9261904761356547,
+            "mean_context_recall": 1.0
+        },
+        "adversarial": {
+            "sample_count": 3,
+            "mean_page_precision": 0.047619047619047616,
+            "mean_page_recall": 0.3333333333333333,
+            "mean_reciprocal_rank": 0.3333333333333333,
+            "mean_retrieval_duration_seconds": 0.10088286100168868,
+            "p50_retrieval_duration_seconds": 0.1010591249942081,
+            "p95_retrieval_duration_seconds": 0.10265508780285018,
+            "mean_context_precision": 0.8629629629286419,
+            "mean_context_recall": 1.0
+        }
+    },
+    "results": [
+        {
+            "sample_id": "q001",
+            "category": "factual",
+            "page_precision": 0.25,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.3333333333333333,
+            "retrieval_duration_seconds": 0.09255483400193043,
+            "context_precision": 0.8055555555287036,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q002",
+            "category": "factual",
+            "page_precision": 0.2,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.25,
+            "retrieval_duration_seconds": 0.09432216599816456,
+            "context_precision": 0.7499999999625,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q003",
+            "category": "factual",
+            "page_precision": 0.25,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09237087500514463,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q004",
+            "category": "factual",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09083429200109094,
+            "context_precision": 0.8874999999778125,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q005",
+            "category": "factual",
+            "page_precision": 0.2857142857142857,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09227054099028464,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q006",
+            "category": "semantic",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09880325000267476,
+            "context_precision": 0.8055555555287036,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q007",
+            "category": "semantic",
+            "page_precision": 0.0,
+            "page_recall": 0.0,
+            "reciprocal_rank": 0.0,
+            "retrieval_duration_seconds": 0.08887124998727813,
+            "context_precision": 0.0,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q008",
+            "category": "semantic",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09267958300188184,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q009",
+            "category": "semantic",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08764979099214543,
+            "context_precision": 0.699999999965,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q010",
+            "category": "intra_document",
+            "page_precision": 0.125,
+            "page_recall": 0.5,
+            "reciprocal_rank": 0.3333333333333333,
+            "retrieval_duration_seconds": 0.09633625000424217,
+            "context_precision": 0.3333333333,
+            "context_recall": 0.6666666666666666
+        },
+        {
+            "sample_id": "q011",
+            "category": "intra_document",
+            "page_precision": 0.25,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09584641699620988,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q012",
+            "category": "intra_document",
+            "page_precision": 0.4,
+            "page_recall": 0.6666666666666666,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09008279199770186,
+            "context_precision": 0.8666666666377778,
+            "context_recall": 0.75
+        },
+        {
+            "sample_id": "q013",
+            "category": "cross_document",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 0.5,
+            "reciprocal_rank": 0.3333333333333333,
+            "retrieval_duration_seconds": 0.09756112500326708,
+            "context_precision": 0.5888888888692593,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q014",
+            "category": "cross_document",
+            "page_precision": 0.18181818181818182,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.3333333333333333,
+            "retrieval_duration_seconds": 0.0931007920007687,
+            "context_precision": 0.4166666666458333,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q015",
+            "category": "cross_document",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 0.5,
+            "reciprocal_rank": 0.3333333333333333,
+            "retrieval_duration_seconds": 0.10082583299663384,
+            "context_precision": 0.99999999998,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q016",
+            "category": "comparative",
+            "page_precision": 0.1111111111111111,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09437824999622535,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q017",
+            "category": "comparative",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09121458399749827,
+            "context_precision": 0.94999999997625,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q020",
+            "category": "adversarial",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.1010591249942081,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q021",
+            "category": "factual",
+            "page_precision": 0.2,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09530391699809115,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q022",
+            "category": "factual",
+            "page_precision": 0.0,
+            "page_recall": 0.0,
+            "reciprocal_rank": 0.0,
+            "retrieval_duration_seconds": 0.08714870900439564,
+            "context_precision": 0.49999999995,
+            "context_recall": 0.6666666666666666
+        },
+        {
+            "sample_id": "q023",
+            "category": "factual",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09553270899050403,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q024",
+            "category": "factual",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09881037501327228,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q025",
+            "category": "factual",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09126733400626108,
+            "context_precision": 0.49999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q026",
+            "category": "factual",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09343525000440422,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q027",
+            "category": "factual",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09489641699474305,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q028",
+            "category": "factual",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09069883299525827,
+            "context_precision": 0.8055555555287036,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q029",
+            "category": "factual",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08179979100532364,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q030",
+            "category": "factual",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.0949608749942854,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q031",
+            "category": "factual",
+            "page_precision": 0.2,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09400054199795704,
+            "context_precision": 0.9166666666361111,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q032",
+            "category": "factual",
+            "page_precision": 0.2,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08424470800673589,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q033",
+            "category": "semantic",
+            "page_precision": 0.25,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09390408299805131,
+            "context_precision": 0.999999999975,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q034",
+            "category": "semantic",
+            "page_precision": 0.2,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.0941458749875892,
+            "context_precision": 0.49999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q035",
+            "category": "semantic",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08846558300137985,
+            "context_precision": 0.7499999999625,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q036",
+            "category": "semantic",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08708683399891015,
+            "context_precision": 0.699999999965,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q037",
+            "category": "semantic",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09521566699550021,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q038",
+            "category": "semantic",
+            "page_precision": 0.1,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08903066600032616,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q039",
+            "category": "semantic",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09294595800747629,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q040",
+            "category": "semantic",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09793424999224953,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q041",
+            "category": "semantic",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09124029100348707,
+            "context_precision": 0.8055555555287036,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q042",
+            "category": "semantic",
+            "page_precision": 0.1111111111111111,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09666275000199676,
+            "context_precision": 0.699999999965,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q043",
+            "category": "intra_document",
+            "page_precision": 0.4,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08613595900533255,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q044",
+            "category": "intra_document",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.07818787499854807,
+            "context_precision": 0.5888888888692593,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q045",
+            "category": "intra_document",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09829645800346043,
+            "context_precision": 0.47777777776185176,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q046",
+            "category": "intra_document",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.1016578330018092,
+            "context_precision": 0.94999999997625,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q047",
+            "category": "intra_document",
+            "page_precision": 0.2857142857142857,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09349274999112822,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q048",
+            "category": "intra_document",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 0.5,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09418541699415073,
+            "context_precision": 0.7499999999625,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q049",
+            "category": "intra_document",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.07112570900062565,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q050",
+            "category": "cross_document",
+            "page_precision": 0.16666666666666666,
+            "page_recall": 0.5,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09699429100146517,
+            "context_precision": 0.99999999998,
+            "context_recall": 0.75
+        },
+        {
+            "sample_id": "q051",
+            "category": "cross_document",
+            "page_precision": 0.4,
+            "page_recall": 1.0,
+            "reciprocal_rank": 0.5,
+            "retrieval_duration_seconds": 0.09484362498915289,
+            "context_precision": 0.6388888888675925,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q052",
+            "category": "cross_document",
+            "page_precision": 0.2857142857142857,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09180195799854118,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q053",
+            "category": "cross_document",
+            "page_precision": 0.2222222222222222,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09634433400060516,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q054",
+            "category": "cross_document",
+            "page_precision": 0.125,
+            "page_recall": 0.5,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09825304200057872,
+            "context_precision": 0.99999999995,
+            "context_recall": 0.3333333333333333
+        },
+        {
+            "sample_id": "q055",
+            "category": "cross_document",
+            "page_precision": 0.2,
+            "page_recall": 0.5,
+            "reciprocal_rank": 0.25,
+            "retrieval_duration_seconds": 0.0949179580056807,
+            "context_precision": 0.3333333333,
+            "context_recall": 0.6666666666666666
+        },
+        {
+            "sample_id": "q056",
+            "category": "cross_document",
+            "page_precision": 0.2857142857142857,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09525654200115241,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q057",
+            "category": "comparative",
+            "page_precision": 0.3333333333333333,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.08986787500907667,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q058",
+            "category": "comparative",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09311845799675211,
+            "context_precision": 0.8333333332916666,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q059",
+            "category": "comparative",
+            "page_precision": 0.6,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.07480099999520462,
+            "context_precision": 0.99999999995,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q060",
+            "category": "comparative",
+            "page_precision": 0.14285714285714285,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.09901704199728556,
+            "context_precision": 0.699999999965,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q061",
+            "category": "comparative",
+            "page_precision": 0.125,
+            "page_recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "retrieval_duration_seconds": 0.07414874999085441,
+            "context_precision": 0.9999999999,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q068",
+            "category": "adversarial",
+            "page_precision": 0.0,
+            "page_recall": 0.0,
+            "reciprocal_rank": 0.0,
+            "retrieval_duration_seconds": 0.1028324170038104,
+            "context_precision": 0.5888888888692593,
+            "context_recall": 1.0
+        },
+        {
+            "sample_id": "q069",
+            "category": "adversarial",
+            "page_precision": 0.0,
+            "page_recall": 0.0,
+            "reciprocal_rank": 0.0,
+            "retrieval_duration_seconds": 0.09875704100704752,
+            "context_precision": 0.9999999999666667,
+            "context_recall": 1.0
+        }
+    ]
+}
